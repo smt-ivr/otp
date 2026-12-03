@@ -8,9 +8,11 @@ import { json, ApiError, badRequest, notFound, unauthorized, forbidden } from '.
 import { runTzintuk } from './yemot.js';
 import { utcNow, utcIn } from './time.js';
 
-const CODE_TTL = 300;        // תוקף קוד: 5 דקות
-const MAX_ATTEMPTS = 5;      // ניסיונות שגויים
-const COOLDOWN = 60;         // המתנה בין שיחות לאותו מספר
+// ההגבלות נקבעות לכל לקוח בנפרד (otp_customers): code_ttl, max_attempts, cooldown, phone_daily, daily_limit, tzintuk_timeout
+// ערך 0 בהגבלות כמות = ללא הגבלה
+export const LIMITS = {
+    code_ttl: [30, 3600], max_attempts: [1, 50], cooldown: [0, 3600], phone_daily: [0, 1000], daily_limit: [0, 1000000], tzintuk_timeout: [1, 16]
+};
 
 export function normalizePhone(p) {
     let d = String(p ?? '').replace(/\D/g, '');
@@ -24,17 +26,23 @@ export async function sendCode(env, c, rawPhone, source) {
     if (!c.yemot_token) throw badRequest('לא הוגדר טוקן של ימות המשיח', 'no_token');
     const last = await env.DB.prepare(`SELECT created_at FROM otp_requests WHERE customer_id = ? AND phone = ? AND status != 'error'
         ORDER BY created_at DESC LIMIT 1`).bind(c.id, phone).first();
-    if (last) {
-        const wait = COOLDOWN - Math.floor((Date.now() - Date.parse(last.created_at.replace(' ', 'T') + 'Z')) / 1000);
+    if (last && c.cooldown) {
+        const wait = c.cooldown - Math.floor((Date.now() - Date.parse(last.created_at.replace(' ', 'T') + 'Z')) / 1000);
         if (wait > 0) throw new ApiError(429, 'cooldown', `יש להמתין ${wait} שניות לפני שיחה נוספת למספר הזה`);
     }
+    if (c.phone_daily || c.daily_limit) {
+        const n = await env.DB.prepare(`SELECT COUNT(*) total, SUM(CASE WHEN phone = ? THEN 1 ELSE 0 END) phone
+            FROM otp_requests WHERE customer_id = ? AND status != 'error' AND created_at >= datetime('now', '-1 day')`).bind(phone, c.id).first();
+        if (c.phone_daily && (n.phone || 0) >= c.phone_daily) throw new ApiError(429, 'phone_limit', 'הגעת למספר השיחות המרבי למספר הזה ב-24 שעות');
+        if (c.daily_limit && (n.total || 0) >= c.daily_limit) throw new ApiError(429, 'daily_limit', 'הגעת למספר השיחות המרבי ב-24 שעות');
+    }
     const id = crypto.randomUUID();
-    const y = await runTzintuk(c.yemot_token, phone);
+    const y = await runTzintuk(c.yemot_token, phone, c.tzintuk_timeout);
     await env.DB.prepare(`INSERT INTO otp_requests (id, customer_id, phone, code, status, source, error, created_at, expires_at)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`).bind(id, c.id, phone, y.ok ? y.code : null, y.ok ? 'pending' : 'error', source,
-        y.ok ? null : y.error, utcNow(), utcIn(CODE_TTL)).run();
+        y.ok ? null : y.error, utcNow(), utcIn(c.code_ttl)).run();
     if (!y.ok) throw new ApiError(502, 'yemot_error', `השיחה לא יצאה: ${y.error}`);
-    return { request_id: id, phone, expires_in: CODE_TTL };
+    return { request_id: id, phone, expires_in: c.code_ttl };
 }
 
 export async function verifyCode(env, c, body) {
@@ -59,9 +67,9 @@ export async function verifyCode(env, c, body) {
         return { verified: true, request_id: r.id, phone: r.phone };
     }
     const attempts = r.attempts + 1;
-    const failed = attempts >= MAX_ATTEMPTS;
+    const failed = attempts >= c.max_attempts;
     await env.DB.prepare('UPDATE otp_requests SET attempts = ?, status = ? WHERE id = ?').bind(attempts, failed ? 'failed' : 'pending', r.id).run();
-    throw badRequest(failed ? 'יותר מדי ניסיונות שגויים — יש לשלוח שיחה חדשה' : `קוד שגוי (נותרו ${MAX_ATTEMPTS - attempts} ניסיונות)`, failed ? 'too_many_attempts' : 'wrong_code');
+    throw badRequest(failed ? 'יותר מדי ניסיונות שגויים — יש לשלוח שיחה חדשה' : `קוד שגוי (נותרו ${c.max_attempts - attempts} ניסיונות)`, failed ? 'too_many_attempts' : 'wrong_code');
 }
 
 // ---------- API ציבורי (מפתח API) ----------

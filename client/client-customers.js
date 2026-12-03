@@ -4,12 +4,26 @@
 // ============================================================
 import { get, post, put, del, esc, $, $$, modal, confirmDialog, ok, fail, emptyState, formData, dt, copy } from './client-app.js';
 
+// שדות ההגבלות (משותף למנהל וללקוח). 0 = ללא הגבלה
+export function limitsFields(c = {}) {
+    const f = (name, label, def, hint, min, max) => `<label class="field"><span>${label}</span>
+        <input class="input" type="number" name="${name}" min="${min}" max="${max}" value="${c[name] ?? def}"><small>${hint}</small></label>`;
+    return f('code_ttl', 'תוקף הקוד (שניות)', 300, 'כמה זמן אפשר להקיש את הקוד אחרי השיחה', 30, 3600)
+        + f('max_attempts', 'ניסיונות שגויים', 5, 'אחרי זה צריך שיחה חדשה', 1, 50)
+        + f('cooldown', 'המתנה בין שיחות לאותו מספר (שניות)', 60, '0 = בלי המתנה', 0, 3600)
+        + f('phone_daily', 'מקסימום שיחות לאותו מספר ב-24 שעות', 10, '0 = ללא הגבלה', 0, 1000)
+        + f('daily_limit', 'מקסימום שיחות בסה"כ ב-24 שעות', 0, '0 = ללא הגבלה', 0, 1000000)
+        + f('tzintuk_timeout', 'משך הצינתוק (שניות)', 9, 'עד 16 שניות', 1, 16);
+}
+
 function customerForm(c = {}) {
     return `<form class="form-grid">
         <label class="field"><span>שם</span><input class="input" name="name" required value="${esc(c.name || '')}"></label>
         <label class="field"><span>מייל</span><input class="input ltr-input" name="email" type="email" required value="${esc(c.email || '')}"><small>לכניסה (גם עם Google) ולשליחת פרטי הכניסה</small></label>
         <label class="field"><span>סיסמה</span><input class="input ltr-input" name="password" value="${esc(c.password || '')}"></label>
         <label class="field"><span>טוקן ימות המשיח</span><input class="input ltr-input" name="yemot_token" value="${esc(c.yemot_token || '')}" placeholder="מספר_מערכת:סיסמה"></label>
+        <div class="full" style="font-weight:700;color:var(--text-strong);margin-top:4px"><i class="fas fa-sliders-h" style="color:var(--primary-color)"></i> הגבלות</div>
+        ${limitsFields(c)}
         <label class="field full"><span>הערות</span><textarea class="input" name="notes">${esc(c.notes || '')}</textarea></label>
         <label class="check full"><input type="checkbox" name="active" ${c.active === 0 ? '' : 'checked'}> פעיל</label>
         ${c.id ? '' : '<label class="check full"><input type="checkbox" name="send_welcome" checked> שליחת מייל עם פרטי הכניסה</label>'}

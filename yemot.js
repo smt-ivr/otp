@@ -4,8 +4,8 @@
 // ============================================================
 const API = 'https://www.call2all.co.il/ym/api/';
 
-export async function runTzintuk(token, phone) {
-    const body = new URLSearchParams({ token, phones: phone, callerId: 'RAND', TzintukTimeOut: '9' });
+export async function runTzintuk(token, phone, timeout = 9) {
+    const body = new URLSearchParams({ token, phones: phone, callerId: 'RAND', TzintukTimeOut: String(timeout || 9) });
     let data;
     try {
         const res = await fetch(API + 'RunTzintuk', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body });

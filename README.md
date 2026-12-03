@@ -33,7 +33,7 @@ migrations/    טבלאות otp_*
 ## טבלאות
 
 ```
-otp_customers   שם, מייל, סיסמה, טוקן ימות המשיח, מפתח API, is_admin, פעיל
+otp_customers   שם, מייל, סיסמה, טוקן ימות המשיח, מפתח API, is_admin, פעיל, הגבלות (code_ttl, max_attempts, cooldown, phone_daily, daily_limit, tzintuk_timeout)
 otp_requests    שיחות אימות: טלפון, קוד, מצב, ניסיונות
 otp_sessions    כניסות לאתר
 otp_login_log   ניסיונות כניסה

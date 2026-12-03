@@ -11,10 +11,10 @@ import { requireAdmin } from './auth.js';
 import { utcNow } from './time.js';
 import { getConfig, fillTemplate } from './settings.js';
 import { validEmail, normalizeEmail, welcomeMail, sendMail, preview, mailReady } from './mail.js';
-import { sendCode, verifyCode, stats } from './otp.js';
+import { sendCode, verifyCode, stats, LIMITS } from './otp.js';
 
 const newKey = () => 'otp_' + [...crypto.getRandomValues(new Uint8Array(20))].map(b => b.toString(16).padStart(2, '0')).join('');
-const FIELDS = 'id, name, email, password, yemot_token, api_key, active, notes, last_login_at, created_at';
+const FIELDS = 'id, name, email, password, yemot_token, api_key, active, notes, code_ttl, max_attempts, cooldown, phone_daily, daily_limit, tzintuk_timeout, last_login_at, created_at';
 
 async function load(env, id) {
     const c = await env.DB.prepare('SELECT * FROM otp_customers WHERE id = ? AND is_admin = 0').bind(id).first();
@@ -31,8 +31,19 @@ export async function listCustomers(env, ctx) {
     return results;
 }
 
+const LIMIT_NAMES = { code_ttl: 'תוקף קוד', max_attempts: 'ניסיונות שגויים', cooldown: 'המתנה בין שיחות', phone_daily: 'שיחות למספר ביום', daily_limit: 'שיחות ביום', tzintuk_timeout: 'משך צינתוק' };
+function limits(body, out) {
+    for (const [k, [min, max]] of Object.entries(LIMITS)) {
+        if (body[k] === undefined || body[k] === '') continue;
+        const n = Number(body[k]);
+        if (!Number.isInteger(n) || n < min || n > max) throw badRequest(`${LIMIT_NAMES[k]}: ערך בין ${min} ל-${max}`);
+        out[k] = n;
+    }
+    return out;
+}
+
 function clean(body, partial) {
-    const out = {};
+    const out = limits(body, {});
     if (!partial || body.name !== undefined) {
         out.name = str(body.name, 100);
         if (!out.name) throw badRequest('חסר שם');
@@ -52,8 +63,9 @@ export async function createCustomer(request, env, ctx) {
     requireAdmin(ctx);
     const f = clean(await readJson(request), false);
     if (await env.DB.prepare('SELECT 1 FROM otp_customers WHERE email = ?').bind(f.email).first()) throw conflict('כבר יש חשבון עם המייל הזה');
-    const r = await env.DB.prepare(`INSERT INTO otp_customers (name, email, password, yemot_token, api_key, active, notes, created_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?)`).bind(f.name, f.email, f.password || '', f.yemot_token || '', newKey(), f.active ?? 1, f.notes || '', utcNow()).run();
+    const row = { password: '', yemot_token: '', notes: '', active: 1, ...f, api_key: newKey(), created_at: utcNow() };
+    const keys = Object.keys(row);
+    const r = await env.DB.prepare(`INSERT INTO otp_customers (${keys.join(', ')}) VALUES (${keys.map(() => '?').join(', ')})`).bind(...keys.map(k => row[k])).run();
     return env.DB.prepare(`SELECT ${FIELDS} FROM otp_customers WHERE id = ?`).bind(r.meta.last_row_id).first();
 }
 
@@ -116,7 +128,7 @@ export async function me(env, ctx) {
 }
 export async function updateMe(request, env, ctx) {
     const body = await readJson(request);
-    const f = {};
+    const f = limits(body, {});
     if (body.yemot_token !== undefined) f.yemot_token = str(body.yemot_token, 200);
     if (body.password !== undefined) {
         f.password = str(body.password, 100);
