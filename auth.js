@@ -97,10 +97,11 @@ export async function logout(request, env) {
 export async function authenticate(request, env) {
     const token = bearer(request);
     if (!token) throw unauthorized();
-    const c = await env.DB.prepare(`SELECT c.*, s.expires_at FROM otp_sessions s JOIN otp_customers c ON c.id = s.customer_id
-        WHERE s.token = ? AND c.active = 1`).bind(token).first();
+    const c = await env.DB.prepare(`SELECT c.*, s.expires_at, a.name impersonator FROM otp_sessions s JOIN otp_customers c ON c.id = s.customer_id
+        LEFT JOIN otp_customers a ON a.id = s.admin_id WHERE s.token = ? AND c.active = 1`).bind(token).first();
     if (!c || c.expires_at < new Date().toISOString()) throw unauthorized('פג תוקף הכניסה, יש להיכנס מחדש');
-    return { customer: c, admin: !!c.is_admin, user: who(c) };
+    const impersonator = c.impersonator; delete c.impersonator;
+    return { customer: c, admin: !!c.is_admin, user: who(c), impersonator };
 }
 
 export function requireAdmin(ctx) {

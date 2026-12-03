@@ -1,7 +1,7 @@
 // ============================================================
 //  oauth.js — חיבור Claude בכתובת אחת קבועה (https://smti.uk/otp/mcp)
-//  Claude נרשם לבד (register), פותח מסך כניסה רגיל (authorize), ומקבל גישה לחשבון (token).
-//  הגישה שניתנת ל-Claude היא מפתח ה-API של הלקוח — מפתח חדש מנתק את Claude.
+//  Claude נרשם לבד (register), פותח מסך כניסה רגיל (authorize), ומקבל אסימון גישה משלו (token).
+//  האסימון נשמר ב-otp_oauth_tokens — ניתוק מהאתר מוחק אותו, ומפתח ה-API לא משתנה.
 // ============================================================
 import { ApiError, badRequest, readJson, str } from './http.js';
 import { utcNow, utcIn } from './time.js';
@@ -25,6 +25,7 @@ export function authServer(origin) {
         authorization_endpoint: `${i}/oauth/authorize`,
         token_endpoint: `${i}/oauth/token`,
         registration_endpoint: `${i}/oauth/register`,
+        revocation_endpoint: `${i}/oauth/revoke`,
         response_types_supported: ['code'],
         grant_types_supported: ['authorization_code'],
         code_challenge_methods_supported: ['S256'],
@@ -94,10 +95,26 @@ export async function token(request, env) {
     await env.DB.prepare('DELETE FROM otp_oauth_codes WHERE code = ?').bind(row.code).run();
     if ((p.client_id && p.client_id !== row.client_id) || (p.redirect_uri && p.redirect_uri !== row.redirect_uri)) return oauthErr('invalid_grant', 'הפרטים אינם תואמים');
     if (!p.code_verifier || await s256(String(p.code_verifier)) !== row.code_challenge) return oauthErr('invalid_grant', 'PKCE נכשל');
-    const c = await env.DB.prepare('SELECT api_key, active FROM otp_customers WHERE id = ?').bind(row.customer_id).first();
+    const c = await env.DB.prepare('SELECT active FROM otp_customers WHERE id = ?').bind(row.customer_id).first();
     if (!c || !c.active) return oauthErr('invalid_grant', 'החשבון מושבת');
-    await env.DB.prepare('UPDATE otp_customers SET claude_connected_at = ? WHERE id = ?').bind(utcNow(), row.customer_id).run();
-    return jsonOut({ access_token: c.api_key, token_type: 'Bearer', scope: 'otp' });
+    const client = await env.DB.prepare('SELECT client_name FROM otp_oauth_clients WHERE client_id = ?').bind(row.client_id).first();
+    const access = 'otpc_' + rand(24);
+    // חיבור חדש מחליף את הקודם של אותו לקוח
+    await env.DB.batch([
+        env.DB.prepare('DELETE FROM otp_oauth_tokens WHERE customer_id = ?').bind(row.customer_id),
+        env.DB.prepare('INSERT INTO otp_oauth_tokens (token, customer_id, client_name, created_at) VALUES (?, ?, ?, ?)')
+            .bind(access, row.customer_id, (client && client.client_name) || 'Claude', utcNow())
+    ]);
+    return jsonOut({ access_token: access, token_type: 'Bearer', scope: 'otp' });
+}
+
+// POST /oauth/revoke (RFC 7009) — אם הצד השני מודיע על ניתוק, החיבור נמחק
+export async function revoke(request, env) {
+    let p;
+    const ct = request.headers.get('Content-Type') || '';
+    try { p = ct.includes('json') ? await request.json() : Object.fromEntries(await request.formData()); } catch (e) { p = {}; }
+    if (p.token) await env.DB.prepare('DELETE FROM otp_oauth_tokens WHERE token = ?').bind(String(p.token)).run();
+    return new Response(null, { status: 200, headers: CORS_ALL });
 }
 
 export const preflight = () => new Response(null, { status: 204, headers: CORS_ALL });
@@ -129,7 +146,7 @@ export function authorizePage() {
       <div class="lg-or hidden" id="googleOr"><span>או</span></div><div id="googleSlot" class="google-slot hidden"></div>
     </div>
     <div id="err" class="lg-error hidden"><i class="fas fa-exclamation-circle"></i> <span id="errText"></span></div>
-    <div class="lg-secure"><i class="fas fa-shield-alt"></i> החיבור מאובטח · אפשר לנתק בכל רגע ביצירת מפתח API חדש</div>
+    <div class="lg-secure"><i class="fas fa-shield-alt"></i> החיבור מאובטח · אפשר לנתק בכל רגע מהחשבון באתר</div>
   </section></div></div>
 <script>
 const Q = Object.fromEntries(new URLSearchParams(location.search));

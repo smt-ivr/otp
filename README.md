@@ -53,7 +53,7 @@ otp_requests    שיחות אימות: טלפון, קוד, מצב, ניסיונ�
 otp_sessions    כניסות לאתר
 otp_login_log   ניסיונות כניסה
 otp_settings    הגדרות
-otp_oauth_*     חיבורי Claude
+otp_oauth_*     חיבורי Claude (otp_oauth_tokens — אסימון לכל חיבור, ניתוק מהאתר מוחק אותו)
 ```
 
 ## פריסה

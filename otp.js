@@ -20,7 +20,8 @@ export function normalizePhone(p) {
     return /^0\d{8,9}$/.test(d) ? d : null;
 }
 
-export async function sendCode(env, c, rawPhone, source) {
+// source: api | claude | site | admin  ·  detail: מי בדיוק (IP, שם החיבור, שם המנהל)
+export async function sendCode(env, c, rawPhone, source, detail = null) {
     const phone = normalizePhone(rawPhone);
     if (!phone) throw badRequest('מספר טלפון לא תקין', 'invalid_phone');
     if (!c.yemot_token) throw badRequest('לא הוגדר טוקן של ימות המשיח', 'no_token');
@@ -38,8 +39,8 @@ export async function sendCode(env, c, rawPhone, source) {
     }
     const id = crypto.randomUUID();
     const y = await runTzintuk(c.yemot_token, phone, c.tzintuk_timeout);
-    await env.DB.prepare(`INSERT INTO otp_requests (id, customer_id, phone, code, status, source, error, created_at, expires_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`).bind(id, c.id, phone, y.ok ? y.code : null, y.ok ? 'pending' : 'error', source,
+    await env.DB.prepare(`INSERT INTO otp_requests (id, customer_id, phone, code, status, source, source_detail, error, created_at, expires_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).bind(id, c.id, phone, y.ok ? y.code : null, y.ok ? 'pending' : 'error', source, detail ? String(detail).slice(0, 300) : null,
         y.ok ? null : (y.raw && typeof y.raw === 'object' ? `${y.error}\n${JSON.stringify(y.raw)}` : y.error), utcNow(), utcIn(c.code_ttl)).run();
     if (!y.ok) throw new ApiError(502, 'yemot_error', `השיחה לא יצאה — ${y.error}`, { request_id: id, yemot_response: y.raw ?? null });
     return { request_id: id, phone, expires_in: c.code_ttl };
@@ -89,7 +90,9 @@ export async function handlePublic(request, env, action) {
             else body = { ...body, ...Object.fromEntries(await request.formData()) };
         } catch (e) { /* גוף ריק */ }
     }
-    if (action === 'send') return json(await sendCode(env, c, body.phone, 'api'));
+    const ip = request.headers.get('CF-Connecting-IP') || '';
+    const ua = (request.headers.get('User-Agent') || '').slice(0, 120);
+    if (action === 'send') return json(await sendCode(env, c, body.phone, 'api', [ip && `IP ${ip}`, ua].filter(Boolean).join(' · ')));
     return json(await verifyCode(env, c, body));
 }
 
@@ -100,7 +103,7 @@ export async function requestLog(env, url, customerId) {
     if (customerId) { where.push('r.customer_id = ?'); args.push(customerId); }
     if (q.get('status')) { where.push('r.status = ?'); args.push(q.get('status')); }
     if (q.get('phone')) { where.push('r.phone LIKE ?'); args.push(`%${q.get('phone').replace(/\D/g, '')}%`); }
-    const { results } = await env.DB.prepare(`SELECT r.id, r.customer_id, c.name customer_name, r.phone, r.status, r.attempts, r.source, r.error, r.created_at, r.verified_at
+    const { results } = await env.DB.prepare(`SELECT r.id, r.customer_id, c.name customer_name, r.phone, r.status, r.attempts, r.source, r.source_detail, r.error, r.created_at, r.verified_at
         FROM otp_requests r JOIN otp_customers c ON c.id = r.customer_id ${where.length ? 'WHERE ' + where.join(' AND ') : ''}
         ORDER BY r.created_at DESC LIMIT 300`).bind(...args).all();
     return results;

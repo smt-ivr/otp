@@ -2,7 +2,7 @@
 //  client-customers.js — ניהול לקוחות (מנהל)
 //  לכל לקוח: שם, מייל, סיסמה, טוקן ימות המשיח, מפתח API
 // ============================================================
-import { get, post, put, del, esc, $, $$, modal, confirmDialog, ok, fail, emptyState, formData, dt, copy, enterAsCustomer } from './client-app.js';
+import { get, post, put, del, esc, $, $$, modal, confirmDialog, ok, fail, emptyState, formData, dt, copy, enterAsCustomer, unitsFmt } from './client-app.js';
 
 // שדות ההגבלות (משותף למנהל וללקוח). 0 = ללא הגבלה
 export function limitsFields(c = {}) {
@@ -31,21 +31,49 @@ function customerForm(c = {}) {
     </form>`;
 }
 
-// מייל פרטי כניסה: תצוגה מקדימה ושליחה
+// מייל פרטי כניסה: עורכים מה כתוב ומה נשלח, רואים תצוגה מקדימה ושולחים
+const PARTS = [['login', 'פרטי כניסה (מייל וכתובת האתר)'], ['password', 'סיסמה'], ['claude', 'חיבור ל-Claude'], ['docs', 'תיעוד API'], ['google', 'הערה על כניסה עם Google']];
+export const partsChecks = (sel, prefix = 'p_') => PARTS.map(([k, l]) => `<label class="check"><input type="checkbox" name="${prefix}${k}" ${sel.includes(k) ? 'checked' : ''}> ${l}</label>`).join('');
 export async function welcomeDialog(c) {
-    const p = await post(`/admin/customers/${c.id}/welcome`, {});
+    const url = `/admin/customers/${c.id}/welcome`;
+    const p = await post(url, {});
+    const d = p.defaults;
+    const fields = m => {
+        const f = formData($('form', m));
+        return { subject: f.subject, title: f.title, body: f.body, button: f.button, claude_text: f.claude_text, docs_text: f.docs_text,
+            parts: PARTS.map(([k]) => k).filter(k => f['p_' + k]) };
+    };
     modal({
         title: `מייל פרטי כניסה — ${c.name}`, icon: 'fa-envelope', wide: true,
-        body: `<div class="mail-meta"><span>אל:</span> <b class="ltr">${esc(p.to)}</b> <span>מאת:</span> <b dir="auto">${esc(p.from || '—')}</b> <span>נושא:</span> <b>${esc(p.subject)}</b></div>
-            <iframe class="mail-frame" title="תצוגה מקדימה"></iframe>
+        body: `<div class="mail-meta"><span>אל:</span> <b class="ltr">${esc(p.to)}</b> <span>מאת:</span> <b dir="auto">${esc(p.from || '—')}</b></div>
+            <div class="grid-2" style="align-items:start">
+              <form class="form-grid">
+                <label class="field full"><span>נושא</span><input class="input" name="subject" value="${esc(d.subject)}"></label>
+                <label class="field full"><span>כותרת</span><input class="input" name="title" value="${esc(d.title)}"></label>
+                <label class="field full"><span>תוכן</span><textarea class="input" name="body" rows="6">${esc(d.body)}</textarea><small>אפשר {שם} ו-{מייל}. שורה ריקה = פסקה חדשה</small></label>
+                <label class="field full"><span>טקסט הכפתור</span><input class="input" name="button" value="${esc(d.button)}"><small>ריק = בלי כפתור</small></label>
+                <div class="full" style="font-weight:700;color:var(--text-strong)">מה לכלול במייל</div>
+                <div class="full" style="display:flex;flex-wrap:wrap;gap:6px 16px">${partsChecks(d.parts)}</div>
+                <label class="field full"><span>טקסט "חיבור ל-Claude"</span><textarea class="input" name="claude_text" rows="2">${esc(d.claude_text)}</textarea></label>
+                <label class="field full"><span>טקסט "תיעוד API"</span><textarea class="input" name="docs_text" rows="2">${esc(d.docs_text)}</textarea></label>
+                <small class="full text-muted">השינויים כאן חלים על המייל הזה בלבד. הנוסח הקבוע נמצא בהגדרות.</small>
+              </form>
+              <iframe class="mail-frame" title="תצוגה מקדימה" style="min-height:560px"></iframe>
+            </div>
             ${p.mail_ready ? '' : '<div class="notice warning" style="margin:10px 0 0"><i class="fas fa-exclamation-triangle"></i><span>שליחת מיילים עדיין לא הוגדרה — הזינו מפתח Resend בהגדרות.</span></div>'}`,
-        onOpen: m => { $('iframe', m).srcdoc = p.html; },
-        buttons: [{ label: 'שליחה', cls: 'btn-primary', icon: 'fa-paper-plane', action: async () => { const r = await post(`/admin/customers/${c.id}/welcome`, { send: true }); ok(`המייל נשלח ל-${r.to}`); } }, { label: 'סגירה' }]
+        onOpen: m => {
+            $('iframe', m).srcdoc = p.html;
+            let t;
+            const upd = () => { clearTimeout(t); t = setTimeout(async () => { try { $('iframe', m).srcdoc = (await post(url, fields(m))).html; } catch (e) { fail(e); } }, 400); };
+            $('form', m).addEventListener('input', upd);
+            $('form', m).addEventListener('change', upd);
+        },
+        buttons: [{ label: 'שליחה', cls: 'btn-primary', icon: 'fa-paper-plane', action: async m => { const r = await post(url, { ...fields(m), send: true }); ok(`המייל נשלח ל-${r.to}`); } }, { label: 'סגירה' }]
     });
 }
 
 // שיחת בדיקה (משותף למנהל וללקוח)
-export function testDialog(path) {
+export function testDialog(path, onDone) {
     let reqId = null;
     modal({
         title: 'שיחת בדיקה', icon: 'fa-phone-volume',
@@ -65,6 +93,7 @@ export function testDialog(path) {
                 $('#tOut', m).innerHTML = '<div class="notice" style="background:#ecfdf5;border-color:#a7f3d0;color:#065f46"><i class="fas fa-check-circle"></i><span>אומת בהצלחה!</span></div>';
                 ok('אומת בהצלחה');
             }
+            if (onDone) onDone();
             return false;
         } }, { label: 'סגירה' }]
     });
@@ -81,14 +110,16 @@ export const CustomersView = {
                     <button class="btn btn-primary" id="btnNew"><i class="fas fa-plus"></i> לקוח חדש</button></div>
             </div>
             <div class="card flush">${list.length ? `<div class="table-container"><table class="modern-table">
-                <thead><tr><th>לקוח</th><th>מייל</th><th>מצב</th><th>טוקן ימות</th><th>מפתח API</th><th>Claude</th><th>החודש</th><th>כניסה אחרונה</th><th></th></tr></thead>
+                <thead><tr><th>לקוח</th><th>מייל</th><th>מצב</th><th>ימות המשיח</th><th>מפתח API</th><th>Claude</th><th>החודש</th><th>כניסה אחרונה</th><th></th></tr></thead>
                 <tbody>${list.map(c => `<tr data-id="${c.id}" data-q="${esc((c.name + ' ' + c.email).toLowerCase())}">
                     <td><b style="color:var(--text-strong)">${esc(c.name)}</b>${c.notes ? `<div class="text-muted">${esc(c.notes)}</div>` : ''}</td>
                     <td><span class="ltr">${esc(c.email)}</span></td>
                     <td>${c.active ? '<span class="badge badge-success">פעיל</span>' : '<span class="badge badge-danger">מושבת</span>'}</td>
-                    <td>${c.yemot_token ? '<span class="badge badge-success">מוגדר</span>' : '<span class="badge badge-warning">חסר</span>'}${c.token_by_admin ? ' <span class="badge badge-primary" title="מנוהל על ידי">מנהל</span>' : ''}</td>
+                    <td>${c.yemot_token
+                        ? `<div class="ltr num" style="font-weight:700">${esc(c.yemot_system || '—')}</div>${c.yemot_error ? `<div style="color:#b91c1c;font-size:.75rem;max-width:200px" title="${esc(c.yemot_error)}">${esc(c.yemot_error.slice(0, 60))}</div>` : `<div class="text-muted" style="font-size:.8rem"><span class="num">${unitsFmt(c.yemot_units)}</span> יחידות</div>`}`
+                        : '<span class="badge badge-warning">אין טוקן</span>'}${c.token_by_admin ? ' <span class="badge badge-primary" title="הטוקן מנוהל על ידי">מנהל</span>' : ''}</td>
                     <td><code class="ltr" style="font-size:.78rem">${esc(c.api_key.slice(0, 12))}…</code> <button class="icon-btn" data-copy title="העתקה"><i class="fas fa-copy"></i></button></td>
-                    <td>${c.claude_connected_at ? `<span class="badge badge-success" title="שימוש אחרון: ${esc(dt(c.claude_last_used_at))}">מחובר</span>` : '<span class="text-muted">—</span>'}</td>
+                    <td>${c.claude_connected_at ? `<span class="badge badge-success" title="מחובר מאז ${esc(dt(c.claude_connected_at))} · שימוש אחרון: ${esc(dt(c.claude_last_used_at))}">מחובר</span> <button class="icon-btn danger" data-claude-off title="ניתוק Claude"><i class="fas fa-unlink"></i></button>` : '<span class="text-muted">—</span>'}</td>
                     <td class="num">${c.month_verified} / ${c.month_calls}</td>
                     <td class="num text-muted">${dt(c.last_login_at)}</td>
                     <td class="td-actions">
@@ -119,6 +150,11 @@ export const CustomersView = {
         $$('[data-enter]', el).forEach(b => b.onclick = async () => { try { enterAsCustomer(await post(`/admin/customers/${row(b).id}/impersonate`)); } catch (e) { fail(e); } });
         $$('[data-test]', el).forEach(b => b.onclick = () => testDialog(`/admin/customers/${row(b).id}/test`));
         $$('[data-mail]', el).forEach(b => b.onclick = () => welcomeDialog(row(b)).catch(fail));
+        $$('[data-claude-off]', el).forEach(b => b.onclick = async () => {
+            const c = row(b);
+            if (!await confirmDialog('ניתוק Claude', `לנתק את Claude מהחשבון של ${esc(c.name)}?`, { okLabel: 'ניתוק', danger: true })) return;
+            try { await del(`/admin/customers/${c.id}/claude`); ok('Claude נותק'); reload(); } catch (e) { fail(e); }
+        });
         $$('[data-edit]', el).forEach(b => b.onclick = () => {
             const c = row(b);
             modal({ title: c.name, icon: 'fa-user', body: customerForm(c) + `<div class="field" style="margin-top:12px"><span>מפתח API</span>

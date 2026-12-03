@@ -146,6 +146,30 @@ export function dt(s) {
     if (!s) return '—';
     return new Date(s.replace(' ', 'T') + 'Z').toLocaleString('he-IL', { timeZone: 'Asia/Jerusalem', dateStyle: 'short', timeStyle: 'short' });
 }
+// מקור השליחה ביומן: מי בדיוק שלח
+const SRC = { api: ['API', 'fa-code'], claude: ['Claude', 'fa-robot'], site: ['האתר', 'fa-globe'], test: ['האתר', 'fa-globe'], admin: ['מנהל', 'fa-shield-alt'] };
+export const sourceCell = r => {
+    const [label, icon] = SRC[r.source] || [r.source || '—', 'fa-question'];
+    return `<div style="white-space:nowrap"><i class="fas ${icon}" style="color:var(--primary-color)"></i> ${esc(label)}</div>${r.source_detail ? `<div class="text-muted" style="font-size:.75rem;max-width:220px;word-break:break-word">${esc(r.source_detail)}</div>` : ''}`;
+};
+export const unitsFmt = u => u == null ? '—' : Number(u).toLocaleString('he-IL', { maximumFractionDigits: 2 });
+
+// ---------- ימות המשיח בסרגל העליון (לקוח): מספר מערכת ויחידות ----------
+export async function refreshYemot(fresh = false) {
+    const box = document.getElementById('yemotBadge');
+    if (!box || !state.user || state.user.role !== 'customer') return null;
+    try {
+        const y = await get('/me/yemot' + (fresh ? '?fresh=1' : ''));
+        if (!y.connected) { box.innerHTML = '<i class="fas fa-plug"></i> ימות המשיח: לא מחובר'; return y; }
+        box.innerHTML = `<i class="fas fa-server"></i> מערכת <b class="ltr num">${esc(y.system || '—')}</b>`
+            + (y.error ? ` · <span style="color:#b91c1c" title="${esc(y.error)}">שגיאה</span>` : ` · <b class="num">${unitsFmt(y.units)}</b> יחידות`)
+            + (y.units_url ? ` <a href="${esc(y.units_url)}" target="_blank" rel="noopener" style="margin-inline-start:6px">קניית יחידות</a>` : '')
+            + ` <button id="yemotRefresh" title="רענון" style="background:none;border:0;cursor:pointer;color:inherit"><i class="fas fa-sync-alt"></i></button>`;
+        document.getElementById('yemotRefresh').onclick = () => refreshYemot(true);
+        return y;
+    } catch (e) { return null; }
+}
+
 export async function copy(text) {
     try { await navigator.clipboard.writeText(text); ok('הועתק'); } catch (e) { fail(new Error('ההעתקה נכשלה')); }
 }
@@ -201,7 +225,10 @@ function buildShell() {
     const asCustomer = !isAdmin && !!store.get(ADMIN_BACKUP);
     $('#topbar-info').innerHTML = (isAdmin ? `<span class="topbar-badge admin-badge"><i class="fas fa-shield-alt"></i> מנהל</span>` : '')
         + (asCustomer ? `<span class="topbar-badge tenant-badge"><i class="fas fa-user-secret"></i> צפייה כלקוח <button id="backAdmin">חזרה לניהול</button></span>` : '')
+        + (isAdmin ? '' : '<span class="topbar-badge" id="yemotBadge"><i class="fas fa-spinner fa-spin"></i></span>')
         + `<span class="topbar-badge"><i class="fas fa-user"></i> ${esc(u.name)}</span>`;
+    refreshYemot();
+    if (!isAdmin) setInterval(() => refreshYemot(), 120000);
     if (asCustomer) $('#backAdmin').onclick = backToAdmin;
     $('#logoutBtn').onclick = async e => {
         if (asCustomer) { e.preventDefault(); return backToAdmin(); }

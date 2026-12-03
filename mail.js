@@ -53,26 +53,34 @@ export function renderMail({ title, preheader = '', paragraphs = [], details = [
 </td></tr></table></body></html>`;
 }
 
-// מייל פתיחת חשבון ללקוח — הטקסטים נערכים באתר (הגדרות)
-export function welcomeMail(cfg, { name, email, password }, fill) {
+// מייל פתיחת חשבון ללקוח — הנוסח וחלקי המייל נקבעים בהגדרות, ואפשר לשנות לפני כל שליחה (o)
+// o: { subject, title, body, button, parts: ['login','password','claude','docs','google'], claude_text, docs_text }
+export function welcomeMail(cfg, { name, email, password }, fill, o = {}) {
     const site = cfg.site_url || 'https://smti.uk/otp/';
+    const base = site.replace(/\/$/, '');
     const t = text => fill(text, { 'שם': name || '', 'מייל': email || '' });
-    const details = [['מייל', email, true]];
-    if (password) details.push(['סיסמה', password, true]);
-    details.push(['כתובת האתר', site.replace(/^https?:\/\//, '').replace(/\/$/, ''), true]);
+    const pick = (k, d) => (o[k] !== undefined && o[k] !== null ? String(o[k]) : d);
+    const parts = new Set(o.parts !== undefined ? o.parts : String(cfg.welcome_parts || '').split(','));
+    const details = [];
+    if (parts.has('login')) {
+        details.push(['מייל', email, true]);
+        if (password && parts.has('password')) details.push(['סיסמה', password, true]);
+        details.push(['כתובת האתר', base.replace(/^https?:\/\//, ''), true]);
+    }
+    const extras = [];
+    if (parts.has('claude')) extras.push({ title: 'חיבור ל-Claude', text: t(pick('claude_text', cfg.welcome_claude_text)), label: 'הוספה ל-Claude', url: base + '/claude' });
+    if (parts.has('docs')) extras.push({ title: 'תיעוד API', text: t(pick('docs_text', cfg.welcome_docs_text)), label: 'לתיעוד', url: base + '/docs' });
+    const button = t(pick('button', cfg.welcome_button));
     return {
         to: email,
-        subject: t(cfg.welcome_subject),
-        title: t(cfg.welcome_title),
+        subject: t(pick('subject', cfg.welcome_subject)),
+        title: t(pick('title', cfg.welcome_title)),
         preheader: 'פרטי הכניסה שלכם לשירות האימות הטלפוני',
-        paragraphs: t(cfg.welcome_body).split(/\n\s*\n/).map(x => x.trim()).filter(Boolean),
+        paragraphs: t(pick('body', cfg.welcome_body)).split(/\n\s*\n/).map(x => x.trim()).filter(Boolean),
         details,
-        button: { label: t(cfg.welcome_button) || 'כניסה', url: site },
-        extras: [
-            { title: 'חיבור ל-Claude', text: 'בלחיצה אחת Claude מקבל את התיעוד ויכול לשלב את האימות באתר שלכם, לשלוח שיחות ולראות את היומן. לוחצים "הוספה", נכנסים עם החשבון ומאשרים.', label: 'הוספה ל-Claude', url: site.replace(/\/$/, '') + '/claude' },
-            { title: 'תיעוד API', text: 'למתכנת שמחבר את האתר — כתובות, דוגמאות קוד וקודי שגיאה.', label: 'לתיעוד', url: site.replace(/\/$/, '') + '/docs' }
-        ],
-        note: cfg.google_enabled && cfg.google_client_id ? `אפשר גם להיכנס בלחיצה על "המשך עם Google" עם החשבון ${email}, בלי סיסמה.` : ''
+        button: button ? { label: button, url: site } : null,
+        extras,
+        note: parts.has('google') && cfg.google_enabled && cfg.google_client_id ? `אפשר גם להיכנס בלחיצה על "המשך עם Google" עם החשבון ${email}, בלי סיסמה.` : ''
     };
 }
 

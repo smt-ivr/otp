@@ -26,8 +26,8 @@ import { getSettings, updateSettings } from './settings.js';
 import { handlePublic, requestLog, stats } from './otp.js';
 import { handleMcp } from './mcp.js';
 import { docsPage, docsMarkdown, openApi, claudeAddLink } from './docs.js';
-import { protectedResource, authServer, register, token, clientInfo, approve, authorizePage, preflight } from './oauth.js';
-import { listCustomers, createCustomer, updateCustomer, deleteCustomer, welcomeEmail, testMail, adminTest, me, updateMe, newApiKey, meTest, impersonate, deleteLog } from './customers.js';
+import { protectedResource, authServer, register, token, revoke, clientInfo, approve, authorizePage, preflight } from './oauth.js';
+import { listCustomers, createCustomer, updateCustomer, deleteCustomer, welcomeEmail, testMail, adminTest, me, updateMe, newApiKey, meTest, impersonate, deleteLog, meYemot, adminYemot, meClaudeOff, adminClaudeOff } from './customers.js';
 
 const BASE = '/otp';
 const JS = 'application/javascript', CSS = 'text/css';
@@ -58,6 +58,8 @@ const ROUTES = [
     ['PUT', /^\/me$/, (r, e, c) => updateMe(r, e, c)],
     ['POST', /^\/me\/apikey$/, (r, e, c) => newApiKey(e, c)],
     ['POST', /^\/me\/test$/, (r, e, c) => meTest(r, e, c)],
+    ['GET', /^\/me\/yemot$/, (r, e, c, p, u) => meYemot(e, c, u)],
+    ['DELETE', /^\/me\/claude$/, (r, e, c) => meClaudeOff(e, c)],
 
     ['GET', /^\/admin\/customers$/, (r, e, c) => listCustomers(e, c)],
     ['POST', /^\/admin\/customers$/, (r, e, c) => createCustomer(r, e, c)],
@@ -65,6 +67,8 @@ const ROUTES = [
     ['DELETE', /^\/admin\/customers\/(\d+)$/, (r, e, c, p) => deleteCustomer(e, c, +p[1])],
     ['POST', /^\/admin\/customers\/(\d+)\/welcome$/, (r, e, c, p) => welcomeEmail(r, e, c, +p[1])],
     ['POST', /^\/admin\/customers\/(\d+)\/test$/, (r, e, c, p) => adminTest(r, e, c, +p[1])],
+    ['GET', /^\/admin\/customers\/(\d+)\/yemot$/, (r, e, c, p, u) => adminYemot(e, c, +p[1], u)],
+    ['DELETE', /^\/admin\/customers\/(\d+)\/claude$/, (r, e, c, p) => adminClaudeOff(e, c, +p[1])],
     ['POST', /^\/admin\/customers\/(\d+)\/impersonate$/, (r, e, c, p) => impersonate(e, c, +p[1])],
     ['DELETE', /^\/admin\/log$/, (r, e, c) => deleteLog(r, e, c)],
     ['POST', /^\/oauth\/approve$/, (r, e, c) => approve(r, e, c)],
@@ -112,6 +116,7 @@ export default {
         if (path.startsWith('/oauth/') && request.method === 'OPTIONS') return preflight();
         if (path === '/oauth/register' && request.method === 'POST') return register(request, env);
         if (path === '/oauth/token' && request.method === 'POST') return token(request, env);
+        if (path === '/oauth/revoke' && request.method === 'POST') return revoke(request, env);
         if (path === '/oauth/authorize') return new Response(authorizePage(), { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' } });
         const mcp = /^\/mcp(?:\/([\w-]+))?\/?$/.exec(path);
         if (mcp) {
