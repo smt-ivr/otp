@@ -2,7 +2,7 @@
 //  client-customers.js — ניהול לקוחות (מנהל)
 //  לכל לקוח: שם, מייל, סיסמה, טוקן ימות המשיח, מפתח API
 // ============================================================
-import { get, post, put, del, esc, $, $$, modal, confirmDialog, ok, fail, emptyState, formData, dt, copy } from './client-app.js';
+import { get, post, put, del, esc, $, $$, modal, confirmDialog, ok, fail, emptyState, formData, dt, copy, enterAsCustomer } from './client-app.js';
 
 // שדות ההגבלות (משותף למנהל וללקוח). 0 = ללא הגבלה
 export function limitsFields(c = {}) {
@@ -22,6 +22,7 @@ function customerForm(c = {}) {
         <label class="field"><span>מייל</span><input class="input ltr-input" name="email" type="email" required value="${esc(c.email || '')}"><small>לכניסה (גם עם Google) ולשליחת פרטי הכניסה</small></label>
         <label class="field"><span>סיסמה</span><input class="input ltr-input" name="password" value="${esc(c.password || '')}"></label>
         <label class="field"><span>טוקן ימות המשיח</span><input class="input ltr-input" name="yemot_token" value="${esc(c.yemot_token || '')}" placeholder="מספר_מערכת:סיסמה"></label>
+        <label class="check full"><input type="checkbox" name="token_by_admin" ${c.token_by_admin ? 'checked' : ''}> הטוקן מנוהל על ידי (הלקוח לא רואה ולא משנה אותו)</label>
         <div class="full" style="font-weight:700;color:var(--text-strong);margin-top:4px"><i class="fas fa-sliders-h" style="color:var(--primary-color)"></i> הגבלות</div>
         ${limitsFields(c)}
         <label class="field full"><span>הערות</span><textarea class="input" name="notes">${esc(c.notes || '')}</textarea></label>
@@ -85,11 +86,12 @@ export const CustomersView = {
                     <td><b style="color:var(--text-strong)">${esc(c.name)}</b>${c.notes ? `<div class="text-muted">${esc(c.notes)}</div>` : ''}</td>
                     <td><span class="ltr">${esc(c.email)}</span></td>
                     <td>${c.active ? '<span class="badge badge-success">פעיל</span>' : '<span class="badge badge-danger">מושבת</span>'}</td>
-                    <td>${c.yemot_token ? '<span class="badge badge-success">מוגדר</span>' : '<span class="badge badge-warning">חסר</span>'}</td>
+                    <td>${c.yemot_token ? '<span class="badge badge-success">מוגדר</span>' : '<span class="badge badge-warning">חסר</span>'}${c.token_by_admin ? ' <span class="badge badge-primary" title="מנוהל על ידי">מנהל</span>' : ''}</td>
                     <td><code class="ltr" style="font-size:.78rem">${esc(c.api_key.slice(0, 12))}…</code> <button class="icon-btn" data-copy title="העתקה"><i class="fas fa-copy"></i></button></td>
                     <td class="num">${c.month_verified} / ${c.month_calls}</td>
                     <td class="num text-muted">${dt(c.last_login_at)}</td>
                     <td class="td-actions">
+                        <button class="btn btn-sm btn-outline" data-enter title="כניסה כלקוח"><i class="fas fa-sign-in-alt"></i> כניסה</button>
                         <button class="icon-btn" data-test title="שיחת בדיקה"><i class="fas fa-phone-volume"></i></button>
                         <button class="icon-btn" data-mail title="מייל פרטי כניסה"><i class="fas fa-envelope"></i></button>
                         <button class="icon-btn" data-edit title="עריכה"><i class="fas fa-pen"></i></button>
@@ -113,6 +115,7 @@ export const CustomersView = {
 
         const row = b => list.find(c => c.id === +b.closest('tr').dataset.id);
         $$('[data-copy]', el).forEach(b => b.onclick = () => copy(row(b).api_key));
+        $$('[data-enter]', el).forEach(b => b.onclick = async () => { try { enterAsCustomer(await post(`/admin/customers/${row(b).id}/impersonate`)); } catch (e) { fail(e); } });
         $$('[data-test]', el).forEach(b => b.onclick = () => testDialog(`/admin/customers/${row(b).id}/test`));
         $$('[data-mail]', el).forEach(b => b.onclick = () => welcomeDialog(row(b)).catch(fail));
         $$('[data-edit]', el).forEach(b => b.onclick = () => {
@@ -121,6 +124,10 @@ export const CustomersView = {
                     <div class="toolbar"><code class="ltr" style="word-break:break-all">${esc(c.api_key)}</code></div></div>`,
                 buttons: [
                     { label: 'שמירה', cls: 'btn-primary', icon: 'fa-save', action: async m => { await put(`/admin/customers/${c.id}`, formData($('form', m))); ok('נשמר'); reload(); } },
+                    { label: 'מחיקת היומן', icon: 'fa-eraser', cls: 'btn-danger', action: async () => {
+                        if (!await confirmDialog('מחיקת היומן', `כל היסטוריית השיחות של ${esc(c.name)} תימחק. להמשיך?`, { okLabel: 'מחיקה', danger: true })) return false;
+                        const r = await del('/admin/log', { customer_id: c.id }); ok(`נמחקו ${r.deleted} רשומות`); reload();
+                    } },
                     { label: 'מפתח API חדש', icon: 'fa-sync', action: async () => {
                         if (!await confirmDialog('מפתח API חדש', 'המפתח הקיים יפסיק לעבוד מיד. להמשיך?')) return false;
                         await put(`/admin/customers/${c.id}`, { new_api_key: true }); ok('נוצר מפתח חדש'); reload();

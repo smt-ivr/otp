@@ -17,9 +17,15 @@ Authorization: Bearer <API_KEY>   (או ?api_key=)
 
 ## חיבור ל-Claude (MCP)
 
-לכל לקוח כתובת מחבר אישית: `https://smti.uk/otp/mcp/<API_KEY>` (מופיעה באזור האישי).
-Claude: הגדרות ← מחברים ← הוספת מחבר מותאם אישית. Claude Code: `claude mcp add --transport http otp <URL>`.
-כלים: get_api_docs, get_account, send_verification_call, verify_code, get_call_log, update_limits, set_yemot_token, regenerate_api_key.
+כתובת אחת לכולם: `https://smti.uk/otp/mcp` — Claude פותח מסך כניסה (OAuth), הלקוח נכנס ומאשר.
+Claude: הגדרות ← מחברים ← הוספת מחבר מותאם אישית. Claude Code: `claude mcp add --transport http otp https://smti.uk/otp/mcp`.
+כלים: get_api_docs, get_account, send_verification_call, verify_code, get_call_log, update_limits, regenerate_api_key.
+
+## תיעוד
+
+- `https://smti.uk/otp/docs` — דף תיעוד למתכנתים
+- `https://smti.uk/otp/llms.txt` — אותו תיעוד כטקסט ל-AI
+- `https://smti.uk/otp/openapi.json` — מפרט OpenAPI
 
 ## מבנה
 
@@ -31,6 +37,8 @@ otp.js         שליחת שיחה ובדיקת קוד, יומן, סטטיסטי
 yemot.js       RunTzintuk מול ימות המשיח
 customers.js   ניהול לקוחות (מנהל) ואזור הלקוח
 mcp.js         שרת MCP לחיבור Claude
+oauth.js       כניסה ל-Claude (OAuth: register / authorize / token)
+docs.js        תיעוד: דף, llms.txt, OpenAPI
 settings.js    הגדרות (Resend, Google, נוסח מייל)
 mail.js        מיילים דרך Resend
 client/        האתר
@@ -45,6 +53,7 @@ otp_requests    שיחות אימות: טלפון, קוד, מצב, ניסיונ�
 otp_sessions    כניסות לאתר
 otp_login_log   ניסיונות כניסה
 otp_settings    הגדרות
+otp_oauth_*     חיבורי Claude
 ```
 
 ## פריסה

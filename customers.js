@@ -6,7 +6,7 @@
 //  POST   /admin/customers/:id/test      { phone } / { request_id, code }
 //  GET    /me     PUT /me     POST /me/apikey     POST /me/test
 // ============================================================
-import { readJson, str, badRequest, notFound, conflict } from './http.js';
+import { readJson, str, badRequest, notFound, conflict, forbidden } from './http.js';
 import { requireAdmin } from './auth.js';
 import { utcNow } from './time.js';
 import { getConfig, fillTemplate } from './settings.js';
@@ -14,7 +14,7 @@ import { validEmail, normalizeEmail, welcomeMail, sendMail, preview, mailReady }
 import { sendCode, verifyCode, stats, LIMITS } from './otp.js';
 
 const newKey = () => 'otp_' + [...crypto.getRandomValues(new Uint8Array(20))].map(b => b.toString(16).padStart(2, '0')).join('');
-const FIELDS = 'id, name, email, password, yemot_token, api_key, active, notes, code_ttl, max_attempts, cooldown, phone_daily, daily_limit, tzintuk_timeout, last_login_at, created_at';
+const FIELDS = 'id, name, email, password, yemot_token, api_key, active, notes, token_by_admin, code_ttl, max_attempts, cooldown, phone_daily, daily_limit, tzintuk_timeout, last_login_at, created_at';
 
 async function load(env, id) {
     const c = await env.DB.prepare('SELECT * FROM otp_customers WHERE id = ? AND is_admin = 0').bind(id).first();
@@ -56,6 +56,7 @@ function clean(body, partial) {
     if (body.yemot_token !== undefined) out.yemot_token = str(body.yemot_token, 200);
     if (body.notes !== undefined) out.notes = str(body.notes, 2000);
     if (body.active !== undefined) out.active = body.active ? 1 : 0;
+    if (body.token_by_admin !== undefined) out.token_by_admin = body.token_by_admin ? 1 : 0;
     return out;
 }
 
@@ -124,12 +125,17 @@ export const adminTest = async (request, env, ctx, id) => { requireAdmin(ctx); r
 // ---------- אזור הלקוח ----------
 export async function me(env, ctx) {
     const c = await env.DB.prepare(`SELECT ${FIELDS} FROM otp_customers WHERE id = ?`).bind(ctx.customer.id).first();
+    c.token_set = !!c.yemot_token;
+    if (c.token_by_admin) delete c.yemot_token;
     return { ...c, stats: await stats(env, c.id), support_email: (await getConfig(env)).support_email };
 }
 export async function updateMe(request, env, ctx) {
     const body = await readJson(request);
     const f = limits(body, {});
-    if (body.yemot_token !== undefined) f.yemot_token = str(body.yemot_token, 200);
+    if (body.yemot_token !== undefined) {
+        if (ctx.customer.token_by_admin) throw forbidden('את הטוקן של ימות המשיח מגדיר מנהל השירות');
+        f.yemot_token = str(body.yemot_token, 200);
+    }
     if (body.password !== undefined) {
         f.password = str(body.password, 100);
         if (f.password.length < 4) throw badRequest('סיסמה קצרה מדי');
@@ -143,3 +149,25 @@ export async function newApiKey(env, ctx) {
     return me(env, ctx);
 }
 export const meTest = (request, env, ctx) => test(request, env, ctx.customer);
+
+// ---------- כלי מנהל: כניסה כלקוח, מחיקת יומן ----------
+export async function impersonate(env, ctx, id) {
+    requireAdmin(ctx);
+    const c = await load(env, id);
+    const token = [...crypto.getRandomValues(new Uint8Array(32))].map(b => b.toString(16).padStart(2, '0')).join('');
+    await env.DB.prepare('INSERT INTO otp_sessions (token, customer_id, expires_at, created_at) VALUES (?, ?, ?, ?)')
+        .bind(token, c.id, new Date(Date.now() + 12 * 3600000).toISOString(), utcNow()).run();
+    return { token, user: { id: c.id, role: 'customer', name: c.name, email: c.email } };
+}
+
+// DELETE /admin/log  { id } — רשומה אחת · { customer_id } — כל היומן של לקוח · { all: true } — הכל
+export async function deleteLog(request, env, ctx) {
+    requireAdmin(ctx);
+    const b = await readJson(request);
+    let r;
+    if (b.id) r = await env.DB.prepare('DELETE FROM otp_requests WHERE id = ?').bind(String(b.id)).run();
+    else if (b.customer_id) r = await env.DB.prepare('DELETE FROM otp_requests WHERE customer_id = ?').bind(+b.customer_id).run();
+    else if (b.all === true) r = await env.DB.prepare('DELETE FROM otp_requests').run();
+    else throw badRequest('לא נבחר מה למחוק');
+    return { deleted: r.meta.changes };
+}

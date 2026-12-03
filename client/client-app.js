@@ -8,6 +8,8 @@ import { CustomersView } from './client-customers.js';
 import { LogView } from './client-log.js';
 import { SettingsView } from './client-settings.js';
 import { AccountView } from './client-account.js';
+import { LimitsView } from './client-limits.js';
+import { DocsView } from './client-docs.js';
 
 const API_BASE = '/otp/api';
 const TOKEN_KEY = 'otp_token';
@@ -148,16 +150,34 @@ export async function copy(text) {
     try { await navigator.clipboard.writeText(text); ok('הועתק'); } catch (e) { fail(new Error('ההעתקה נכשלה')); }
 }
 
+// ---------- כניסה כלקוח (מנהל) ----------
+const ADMIN_BACKUP = 'otp_admin_backup';
+export function enterAsCustomer(r) {
+    store.set(ADMIN_BACKUP, JSON.stringify({ token: store.get(TOKEN_KEY), user: store.get('otp_user') }));
+    store.set(TOKEN_KEY, r.token); store.set('otp_user', JSON.stringify(r.user));
+    location.hash = '#account'; location.reload();
+}
+function backToAdmin() {
+    const b = JSON.parse(store.get(ADMIN_BACKUP) || 'null');
+    post('/auth/logout').catch(() => {}).finally(() => {
+        if (b) { store.set(TOKEN_KEY, b.token); store.set('otp_user', b.user); }
+        store.set(ADMIN_BACKUP, null);
+        location.hash = '#customers'; location.reload();
+    });
+}
+
 // ---------- ניווט ----------
 const VIEWS = {
+    account: { title: 'החשבון שלי', icon: 'fa-home', view: AccountView, scope: 'customer' },
     dashboard: { title: 'לוח בקרה', icon: 'fa-chart-pie', view: DashboardView, scope: 'all' },
     customers: { title: 'לקוחות', icon: 'fa-users', view: CustomersView, scope: 'admin' },
     log: { title: 'יומן שיחות', icon: 'fa-history', view: LogView, scope: 'all' },
-    account: { title: 'החשבון שלי', icon: 'fa-key', view: AccountView, scope: 'customer' },
+    limits: { title: 'הגבלות', icon: 'fa-sliders-h', view: LimitsView, scope: 'customer' },
+    docs: { title: 'תיעוד API', icon: 'fa-book', view: DocsView, scope: 'all' },
     settings: { title: 'הגדרות ומיילים', icon: 'fa-cog', view: SettingsView, scope: 'admin' }
 };
 
-const allowed = k => VIEWS[k] && (VIEWS[k].scope === 'all' || VIEWS[k].scope === state.user.role);
+const allowed = k => !!VIEWS[k] && (VIEWS[k].scope === 'all' || VIEWS[k].scope === state.user.role);
 
 function route() {
     const [page, query] = location.hash.replace(/^#\/?/, '').split('?');
@@ -178,9 +198,13 @@ function buildShell() {
             <div class="developer-credit">פותח ע"י שימי טרייטל</div></div>
         <a href="#" class="menu-item logout-btn" id="logoutBtn"><i class="fas fa-sign-out-alt"></i> התנתק</a>`;
     $('#tenantName').textContent = isAdmin ? 'ניהול' : u.name;
+    const asCustomer = !isAdmin && !!store.get(ADMIN_BACKUP);
     $('#topbar-info').innerHTML = (isAdmin ? `<span class="topbar-badge admin-badge"><i class="fas fa-shield-alt"></i> מנהל</span>` : '')
+        + (asCustomer ? `<span class="topbar-badge tenant-badge"><i class="fas fa-user-secret"></i> צפייה כלקוח <button id="backAdmin">חזרה לניהול</button></span>` : '')
         + `<span class="topbar-badge"><i class="fas fa-user"></i> ${esc(u.name)}</span>`;
+    if (asCustomer) $('#backAdmin').onclick = backToAdmin;
     $('#logoutBtn').onclick = async e => {
+        if (asCustomer) { e.preventDefault(); return backToAdmin(); }
         e.preventDefault();
         try { await post('/auth/logout'); } catch (er) { /* ignore */ }
         clearSession();
@@ -192,7 +216,7 @@ function buildShell() {
 export async function render() {
     if (!state.user) return;
     let { page, params } = route();
-    if (!allowed(page)) page = 'dashboard';
+    if (!allowed(page)) page = state.user.role === 'customer' ? 'account' : 'dashboard';
     const def = VIEWS[page];
     $$('.menu-item[data-page]').forEach(a => a.classList.toggle('active', a.dataset.page === page));
     $('#pageTitle').textContent = def.title;

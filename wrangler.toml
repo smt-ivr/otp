@@ -5,7 +5,10 @@ workers_dev = false
 
 routes = [
   { pattern = "smti.uk/otp", zone_name = "smti.uk" },
-  { pattern = "smti.uk/otp/*", zone_name = "smti.uk" }
+  { pattern = "smti.uk/otp/*", zone_name = "smti.uk" },
+  { pattern = "smti.uk/.well-known/oauth-protected-resource/otp*", zone_name = "smti.uk" },
+  { pattern = "smti.uk/.well-known/oauth-authorization-server/otp*", zone_name = "smti.uk" },
+  { pattern = "smti.uk/.well-known/openid-configuration/otp*", zone_name = "smti.uk" }
 ]
 
 # קבצי האתר (client/) נכללים בוורקר כטקסט
