@@ -8,6 +8,8 @@ export const AccountView = {
     async render(el) {
         const c = await get('/me');
         const base = `${location.origin}/otp/api`;
+        const mcpUrl = `${location.origin}/otp/mcp/${c.api_key}`;
+        const pre = 'direction:ltr;text-align:left;background:#f8fafc;border:1px solid var(--border-color);border-radius:6px;padding:10px;overflow-x:auto;white-space:pre-wrap;word-break:break-all';
         el.innerHTML = `
             ${c.yemot_token ? '' : '<div class="notice warning"><i class="fas fa-exclamation-triangle"></i><span>עדיין לא הוגדר טוקן של ימות המשיח — בלעדיו השיחות לא יוצאות.</span></div>'}
             <div class="grid-2">
@@ -22,6 +24,18 @@ export const AccountView = {
                     <div class="toolbar"><code class="ltr" style="word-break:break-all;font-size:.85rem">${esc(c.api_key)}</code></div>
                     <div class="actions" style="margin-top:12px"><button class="btn btn-secondary" id="aCopy"><i class="fas fa-copy"></i> העתקה</button>
                         <button class="btn btn-outline" id="aNewKey"><i class="fas fa-sync"></i> מפתח חדש</button></div>
+                </div>
+            </div>
+            <div class="card"><h3><i class="fas fa-robot"></i> חיבור ל-Claude</h3>
+                <p class="text-muted" style="margin-bottom:10px">אחרי החיבור Claude רואה את כל תיעוד ה-API ויכול לשלוח שיחות, לבדוק קודים, לראות את היומן, לשנות הגבלות ולעזור לשלב את האימות באתר שלך.</p>
+                <label class="field"><span>כתובת המחבר (אישית — לא לשתף)</span></label>
+                <div class="toolbar"><code class="ltr" style="word-break:break-all;font-size:.85rem">${esc(mcpUrl)}</code><button class="btn btn-sm btn-secondary" id="aCopyMcp"><i class="fas fa-copy"></i> העתקה</button></div>
+                <div class="grid-2" style="margin-top:12px">
+                    <div><b>Claude באתר / באפליקציה</b>
+                        <ol style="margin:6px 18px 0;line-height:1.9"><li>הגדרות ← מחברים (Connectors)</li><li>הוספת מחבר מותאם אישית (Add custom connector)</li><li>שם: אימות טלפוני · כתובת: מדביקים את הכתובת למעלה</li><li>שמירה — וזהו</li></ol></div>
+                    <div><b>Claude Code</b> — מריצים פקודה אחת:
+                        <pre dir="ltr" style="${pre};margin-top:6px">claude mcp add --transport http otp ${esc(mcpUrl)}</pre>
+                        <button class="btn btn-sm btn-outline" id="aCopyCmd"><i class="fas fa-copy"></i> העתקת הפקודה</button></div>
                 </div>
             </div>
             <div class="card"><h3><i class="fas fa-sliders-h"></i> הגבלות</h3>
@@ -43,8 +57,9 @@ Authorization: Bearer ${esc(c.api_key)}
 
 → {"ok": true, "data": {"verified": true, ...}}
 → {"ok": false, "error": {"code": "wrong_code", "message": "קוד שגוי (נותרו 4 ניסיונות)"}}</pre>
-                <p class="text-muted">שגיאות אפשריות: invalid_phone, no_token, cooldown, phone_limit, daily_limit, yemot_error, wrong_code, too_many_attempts, expired</p>
+                <p class="text-muted">שגיאות אפשריות: invalid_phone, no_token, cooldown, phone_limit, daily_limit, yemot_error (ההודעה המלאה מימות המשיח ב-message, והתשובה המלאה ב-details.yemot_response), wrong_code, too_many_attempts, expired</p>
             </div>
+            ${c.support_email ? `<div class="notice"><i class="fas fa-life-ring"></i><span>לתמיכה ובירורים: <a class="ltr" href="mailto:${esc(c.support_email)}">${esc(c.support_email)}</a></span></div>` : ''}
             <div class="card"><h3><i class="fas fa-lock"></i> סיסמה</h3>
                 <div class="toolbar" style="margin-top:10px"><input class="input ltr-input" id="aPass" value="${esc(c.password)}" style="max-width:260px">
                     <button class="btn btn-outline" id="aSavePass"><i class="fas fa-save"></i> עדכון סיסמה</button></div>
@@ -54,6 +69,8 @@ Authorization: Bearer ${esc(c.api_key)}
         $('#aSavePass', el).onclick = async () => { try { await put('/me', { password: $('#aPass', el).value }); ok('הסיסמה עודכנה'); } catch (e) { fail(e); } };
         $('#aTest', el).onclick = () => testDialog('/me/test');
         $('#aCopy', el).onclick = () => copy(c.api_key);
+        $('#aCopyMcp', el).onclick = () => copy(mcpUrl);
+        $('#aCopyCmd', el).onclick = () => copy(`claude mcp add --transport http otp ${mcpUrl}`);
         $('#aNewKey', el).onclick = async () => {
             if (!await confirmDialog('מפתח API חדש', 'המפתח הקיים יפסיק לעבוד מיד. להמשיך?')) return;
             try { await post('/me/apikey'); ok('נוצר מפתח חדש'); AccountView.render(el); } catch (e) { fail(e); }

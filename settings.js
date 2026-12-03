@@ -15,7 +15,7 @@ export const DEFAULT_WELCOME = {
 };
 
 const FIELDS = {
-    resend_api_key: 200, mail_from: 200, site_url: 300, google_enabled: 1, google_client_id: 200,
+    resend_api_key: 200, mail_from: 200, site_url: 300, support_email: 200, google_enabled: 1, google_client_id: 200,
     welcome_subject: 200, welcome_title: 200, welcome_body: 4000, welcome_button: 60
 };
 
@@ -27,6 +27,7 @@ export async function getConfig(env) {
         resend_api_key: pick('resend_api_key', env.RESEND_API_KEY || ''),
         mail_from: pick('mail_from', env.MAIL_FROM || ''),
         site_url: pick('site_url', env.SITE_URL || 'https://smti.uk/otp/'),
+        support_email: pick('support_email', ''),
         google_enabled: pick('google_enabled', '1') === '1',
         google_client_id: pick('google_client_id', env.GOOGLE_CLIENT_ID || ''),
         welcome_subject: pick('welcome_subject', DEFAULT_WELCOME.welcome_subject),

@@ -15,6 +15,12 @@ POST /otp/api/verify   {"request_id":"...","code":"1234"}   → {verified: true}
 Authorization: Bearer <API_KEY>   (או ?api_key=)
 ```
 
+## חיבור ל-Claude (MCP)
+
+לכל לקוח כתובת מחבר אישית: `https://smti.uk/otp/mcp/<API_KEY>` (מופיעה באזור האישי).
+Claude: הגדרות ← מחברים ← הוספת מחבר מותאם אישית. Claude Code: `claude mcp add --transport http otp <URL>`.
+כלים: get_api_docs, get_account, send_verification_call, verify_code, get_call_log, update_limits, set_yemot_token, regenerate_api_key.
+
 ## מבנה
 
 ```
@@ -24,6 +30,7 @@ auth.js        כניסה (מייל + סיסמה / Google), טוקנים
 otp.js         שליחת שיחה ובדיקת קוד, יומן, סטטיסטיקה
 yemot.js       RunTzintuk מול ימות המשיח
 customers.js   ניהול לקוחות (מנהל) ואזור הלקוח
+mcp.js         שרת MCP לחיבור Claude
 settings.js    הגדרות (Resend, Google, נוסח מייל)
 mail.js        מיילים דרך Resend
 client/        האתר

@@ -124,7 +124,7 @@ export const adminTest = async (request, env, ctx, id) => { requireAdmin(ctx); r
 // ---------- אזור הלקוח ----------
 export async function me(env, ctx) {
     const c = await env.DB.prepare(`SELECT ${FIELDS} FROM otp_customers WHERE id = ?`).bind(ctx.customer.id).first();
-    return { ...c, stats: await stats(env, c.id) };
+    return { ...c, stats: await stats(env, c.id), support_email: (await getConfig(env)).support_email };
 }
 export async function updateMe(request, env, ctx) {
     const body = await readJson(request);

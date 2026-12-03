@@ -3,6 +3,7 @@
 //    /otp/                 האתר (קבצי client/)
 //    /otp/api/send|verify  API ללקוחות (מפתח API)
 //    /otp/api/...          API של האתר (Authorization: Bearer <token>)
+//    /otp/mcp/<API_KEY>    שרת MCP לחיבור Claude
 // ============================================================
 import indexHtml from './client/index.html';
 import stylesCss from './client/styles.css';
@@ -20,6 +21,7 @@ import { CORS, json, errorResponse, notFound } from './http.js';
 import { login, loginGoogle, loginOptions, logout, authenticate } from './auth.js';
 import { getSettings, updateSettings } from './settings.js';
 import { handlePublic, requestLog, stats } from './otp.js';
+import { handleMcp } from './mcp.js';
 import { listCustomers, createCustomer, updateCustomer, deleteCustomer, welcomeEmail, testMail, adminTest, me, updateMe, newApiKey, meTest } from './customers.js';
 
 const BASE = '/otp';
@@ -84,6 +86,10 @@ export default {
         if (path === BASE) return Response.redirect(`${url.origin}${BASE}/`, 301);
         if (!path.startsWith(`${BASE}/`)) return new Response('Not found', { status: 404 });
         path = path.slice(BASE.length);
+        const mcp = /^\/mcp(?:\/([\w-]+))?\/?$/.exec(path);
+        if (mcp) {
+            try { return await handleMcp(request, env, mcp[1]); } catch (e) { console.error(e); return new Response(JSON.stringify({ jsonrpc: '2.0', id: null, error: { code: -32603, message: 'Internal error' } }), { status: 500, headers: { 'Content-Type': 'application/json' } }); }
+        }
         if (path === '/api' || path.startsWith('/api/')) {
             try {
                 return await handleApi(request, env, path.slice(4), url);

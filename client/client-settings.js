@@ -13,6 +13,7 @@ export const SettingsView = {
                         <label class="field full"><span>מפתח Resend</span><input class="input ltr-input" id="sKey" value="${esc(s.resend_api_key)}" placeholder="re_..."></label>
                         <label class="field full"><span>שולח (מאת)</span><input class="input" id="sFrom" dir="auto" value="${esc(s.mail_from)}"><small>בפורמט: שם &lt;כתובת@smti.uk&gt;</small></label>
                         <label class="field full"><span>כתובת האתר (לכפתור במייל)</span><input class="input ltr-input" id="sSite" value="${esc(s.site_url)}"></label>
+                        <label class="field full"><span>מייל לתמיכה</span><input class="input ltr-input" id="sSupport" type="email" value="${esc(s.support_email)}"><small>מוצג ללקוחות באזור האישי ובשגיאות</small></label>
                     </div>
                     <div class="toolbar" style="margin-top:12px"><input class="input ltr-input" id="sTestTo" type="email" placeholder="כתובת לבדיקה" style="max-width:240px">
                         <button class="btn btn-outline" id="sTest"><i class="fas fa-paper-plane"></i> מייל בדיקה</button></div>
@@ -37,7 +38,7 @@ export const SettingsView = {
         $('#sSave', el).onclick = async () => {
             try {
                 await put('/admin/settings', {
-                    resend_api_key: $('#sKey', el).value, mail_from: $('#sFrom', el).value, site_url: $('#sSite', el).value,
+                    resend_api_key: $('#sKey', el).value, mail_from: $('#sFrom', el).value, site_url: $('#sSite', el).value, support_email: $('#sSupport', el).value,
                     google_enabled: $('#sGoogle', el).checked, google_client_id: $('#sGid', el).value,
                     welcome_subject: $('#tSubject', el).value, welcome_title: $('#tTitle', el).value, welcome_body: $('#tBody', el).value, welcome_button: $('#tButton', el).value
                 });

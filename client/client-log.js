@@ -24,7 +24,7 @@ export const LogView = {
                 <thead><tr><th>זמן</th>${isAdmin ? '<th>לקוח</th>' : ''}<th>טלפון</th><th>מצב</th><th>ניסיונות</th><th>מקור</th><th>שגיאה</th></tr></thead>
                 <tbody>${list.map(r => `<tr><td class="num">${dt(r.created_at)}</td>${isAdmin ? `<td>${esc(r.customer_name)}</td>` : ''}
                     <td><span class="ltr num">${esc(r.phone)}</span></td><td>${statusBadge(r.status)}</td><td class="num">${r.attempts}</td>
-                    <td>${r.source === 'test' ? 'בדיקה' : 'API'}</td><td class="text-muted">${esc(r.error || '')}</td></tr>`).join('')}</tbody></table></div>`
+                    <td>${{ test: 'בדיקה', claude: 'Claude' }[r.source] || 'API'}</td><td style="white-space:pre-wrap;word-break:break-word;min-width:260px;color:#b91c1c;font-size:.8rem">${esc(r.error || '')}</td></tr>`).join('')}</tbody></table></div>`
                 : emptyState('fa-history', 'אין שיחות');
         };
         ['#fStatus', '#fCust'].forEach(s => { const x = $(s, el); if (x) x.onchange = load; });

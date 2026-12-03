@@ -1,7 +1,7 @@
 // ============================================================
 //  http.js — תגובות JSON אחידות ושגיאות
 //  הצלחה:  { ok: true, data }
-//  כישלון: { ok: false, error: { code, message } }  + קוד HTTP מתאים
+//  כישלון: { ok: false, error: { code, message, details? } }  + קוד HTTP מתאים
 // ============================================================
 
 export const CORS = {
@@ -11,10 +11,11 @@ export const CORS = {
 };
 
 export class ApiError extends Error {
-    constructor(status, code, message) {
+    constructor(status, code, message, details) {
         super(message);
         this.status = status;
         this.code = code;
+        if (details !== undefined) this.details = details;
     }
 }
 
@@ -33,7 +34,7 @@ export function errorResponse(err) {
     if (!known) console.error(err && err.stack || err);
     return new Response(JSON.stringify({
         ok: false,
-        error: { code: known ? err.code : 'server_error', message: known ? err.message : 'אירעה תקלה בשרת, נסו שוב' }
+        error: { code: known ? err.code : 'server_error', message: known ? err.message : 'אירעה תקלה בשרת, נסו שוב', ...(known && err.details !== undefined ? { details: err.details } : {}) }
     }), { status: known ? err.status : 500, headers });
 }
 

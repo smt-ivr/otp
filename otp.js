@@ -40,8 +40,8 @@ export async function sendCode(env, c, rawPhone, source) {
     const y = await runTzintuk(c.yemot_token, phone, c.tzintuk_timeout);
     await env.DB.prepare(`INSERT INTO otp_requests (id, customer_id, phone, code, status, source, error, created_at, expires_at)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`).bind(id, c.id, phone, y.ok ? y.code : null, y.ok ? 'pending' : 'error', source,
-        y.ok ? null : y.error, utcNow(), utcIn(c.code_ttl)).run();
-    if (!y.ok) throw new ApiError(502, 'yemot_error', `השיחה לא יצאה: ${y.error}`);
+        y.ok ? null : (y.raw && typeof y.raw === 'object' ? `${y.error}\n${JSON.stringify(y.raw)}` : y.error), utcNow(), utcIn(c.code_ttl)).run();
+    if (!y.ok) throw new ApiError(502, 'yemot_error', `השיחה לא יצאה — ${y.error}`, { request_id: id, yemot_response: y.raw ?? null });
     return { request_id: id, phone, expires_in: c.code_ttl };
 }
 
