@@ -1,0 +1,19 @@
+name = "otp"
+main = "src/index.js"
+compatibility_date = "2026-11-01"
+workers_dev = false
+
+routes = [
+  { pattern = "smti.uk/otp", zone_name = "smti.uk" },
+  { pattern = "smti.uk/otp/*", zone_name = "smti.uk" }
+]
+
+[[d1_databases]]
+binding = "DB"
+database_name = "yemot-pay"
+database_id = "dd8bf73b-6dca-446d-a929-e467025ceac7"
+migrations_table = "otp_migrations"
+
+# Secrets (wrangler secret put):
+#   ADMIN_PASSWORD  - admin panel password
+#   ENC_KEY         - 32-byte base64 key used to encrypt customers' Yemot tokens
