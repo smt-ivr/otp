@@ -5,6 +5,11 @@
 //    /otp/openapi.json
 // ============================================================
 
+// קישור רשמי של Claude שפותח את חלון "הוספת מחבר מותאם אישית" עם השם והכתובת ממולאים
+export const claudeAddLink = origin => `https://claude.ai/customize/connectors?modal=add-custom-connector&connectorName=${encodeURIComponent('אימות טלפוני')}&connectorUrl=${encodeURIComponent(origin + '/otp/mcp')}`;
+
+export const claudeCodePrompt = origin => `תחבר אותי לשירות האימות הטלפוני: הרץ את הפקודה claude mcp add --transport http otp ${origin}/otp/mcp ואחרי זה תגיד לי לכתוב /mcp, לבחור otp ולאשר בדפדפן.`;
+
 export function docsMarkdown(origin, key = 'YOUR_API_KEY', limits = null) {
     const base = `${origin}/otp/api`;
     const L = limits || { code_ttl: 300, max_attempts: 5, cooldown: 60, phone_daily: 10, daily_limit: 0, tzintuk_timeout: 9 };
@@ -171,10 +176,9 @@ print(v['ok'] and v['data']['verified'])
 
 ## חיבור ל-Claude
 
-כתובת המחבר: \`${origin}/otp/mcp\`
-
-- **Claude (אתר / אפליקציה):** הגדרות ← מחברים ← הוספת מחבר מותאם אישית ← מדביקים את הכתובת ← נכנסים עם החשבון.
-- **Claude Code:** \`claude mcp add --transport http otp ${origin}/otp/mcp\`
+- **Claude (אתר / אפליקציה):** פותחים את הקישור ${origin}/otp/claude ← לוחצים "הוספה" ← נכנסים עם החשבון ומאשרים.
+- **Claude Code:** מדביקים בשיחה: "${claudeCodePrompt(origin)}"
+- ידנית: כתובת המחבר היא \`${origin}/otp/mcp\`
 
 אחרי החיבור Claude רואה את התיעוד הזה ויכול לשלוח שיחות, לבדוק קודים, לראות את היומן ולשנות הגבלות.
 

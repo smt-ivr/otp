@@ -8,6 +8,8 @@ export const AccountView = {
     async render(el) {
         const c = await get('/me');
         const mcpUrl = `${location.origin}/otp/mcp`;
+        const addLink = `https://claude.ai/customize/connectors?modal=add-custom-connector&connectorName=${encodeURIComponent('אימות טלפוני')}&connectorUrl=${encodeURIComponent(mcpUrl)}`;
+        const ccPrompt = `תחבר אותי לשירות האימות הטלפוני: הרץ את הפקודה claude mcp add --transport http otp ${mcpUrl} ואחרי זה תגיד לי לכתוב /mcp, לבחור otp ולאשר בדפדפן.`;
         const s = c.stats;
         el.innerHTML = `
             <div class="stats-row">
@@ -20,14 +22,13 @@ export const AccountView = {
 
             <div class="card"><h3><i class="fas fa-robot"></i> חיבור ל-Claude</h3>
                 <p class="text-muted" style="margin:4px 0 12px">Claude יקבל את התיעוד ויוכל לשלב את האימות באתר שלך, לשלוח שיחות ולראות את היומן.</p>
-                <div class="toolbar" style="margin-bottom:12px"><code class="ltr" style="font-size:1rem;padding:8px 14px;background:#eff6ff;border:1px solid #bfdbfe;border-radius:8px;color:#1e40af">${esc(mcpUrl)}</code>
-                    <button class="btn btn-primary" id="cpMcp"><i class="fas fa-copy"></i> העתקה</button></div>
-                <ol style="margin:0 20px;line-height:2">
-                    <li>ב-Claude: <b>הגדרות ← מחברים ← הוספת מחבר מותאם אישית</b></li>
-                    <li>מדביקים את הכתובת ולוחצים הוספה</li>
-                    <li>נפתח מסך כניסה — נכנסים עם החשבון הזה ומאשרים</li></ol>
-                <details style="margin-top:10px"><summary class="text-muted" style="cursor:pointer">Claude Code (מתכנתים)</summary>
-                    <div class="toolbar" style="margin-top:8px"><code class="ltr">claude mcp add --transport http otp ${esc(mcpUrl)}</code><button class="btn btn-sm btn-outline" id="cpCmd"><i class="fas fa-copy"></i></button></div></details>
+                <a class="btn btn-primary" href="${addLink}" target="_blank" rel="noopener" style="height:44px;padding:0 22px;font-size:1rem"><i class="fas fa-plus-circle"></i> הוספה ל-Claude</a>
+                <p style="margin:12px 0 0;line-height:1.9">נפתח Claude עם המחבר מוכן ← לוחצים <b>הוספה</b> ← נכנסים עם החשבון הזה ומאשרים. זהו.</p>
+                <div class="toolbar" style="margin-top:10px"><span class="text-muted">לשליחה למישהו אחר:</span><code class="ltr">${esc(location.origin)}/otp/claude</code><button class="btn btn-sm btn-outline" id="cpShort"><i class="fas fa-copy"></i></button></div>
+                <details style="margin-top:10px"><summary class="text-muted" style="cursor:pointer">משתמשים ב-Claude Code?</summary>
+                    <p style="margin:8px 0 6px">מעתיקים ומדביקים בשיחה — Claude יעשה את השאר:</p>
+                    <div style="background:#f8fafc;border:1px solid var(--border-color);border-radius:6px;padding:10px">${esc(ccPrompt)}</div>
+                    <button class="btn btn-sm btn-secondary" id="cpPrompt" style="margin-top:8px"><i class="fas fa-copy"></i> העתקה</button></details>
             </div>
 
             <div class="grid-2">
@@ -52,8 +53,8 @@ export const AccountView = {
                     <button class="btn btn-outline" id="savePw"><i class="fas fa-save"></i> עדכון</button></div></div>
             ${c.support_email ? `<div class="notice"><i class="fas fa-life-ring"></i><span>לתמיכה: <a class="ltr" href="mailto:${esc(c.support_email)}">${esc(c.support_email)}</a></span></div>` : ''}`;
 
-        $('#cpMcp', el).onclick = () => copy(mcpUrl);
-        $('#cpCmd', el).onclick = () => copy(`claude mcp add --transport http otp ${mcpUrl}`);
+        $('#cpShort', el).onclick = () => copy(`${location.origin}/otp/claude`);
+        $('#cpPrompt', el).onclick = () => copy(ccPrompt);
         $('#cpKey', el).onclick = () => copy(c.api_key);
         $('#test', el).onclick = () => testDialog('/me/test');
         $('#savePw', el).onclick = async () => { try { await put('/me', { password: $('#pw', el).value }); ok('הסיסמה עודכנה'); } catch (e) { fail(e); } };

@@ -25,7 +25,7 @@ import { login, loginGoogle, loginOptions, logout, authenticate } from './auth.j
 import { getSettings, updateSettings } from './settings.js';
 import { handlePublic, requestLog, stats } from './otp.js';
 import { handleMcp } from './mcp.js';
-import { docsPage, docsMarkdown, openApi } from './docs.js';
+import { docsPage, docsMarkdown, openApi, claudeAddLink } from './docs.js';
 import { protectedResource, authServer, register, token, clientInfo, approve, authorizePage, preflight } from './oauth.js';
 import { listCustomers, createCustomer, updateCustomer, deleteCustomer, welcomeEmail, testMail, adminTest, me, updateMe, newApiKey, meTest, impersonate, deleteLog } from './customers.js';
 
@@ -104,6 +104,8 @@ export default {
         if (path === '/docs' || path === '/docs/') return new Response(docsPage(url.origin, url.searchParams.has('embed')), { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' } });
         if (path === '/llms.txt' || path === '/docs.md') return new Response(docsMarkdown(url.origin), { headers: { 'Content-Type': 'text/markdown; charset=utf-8', 'Access-Control-Allow-Origin': '*' } });
         if (path === '/openapi.json') return new Response(JSON.stringify(openApi(url.origin), null, 2), { headers: { 'Content-Type': 'application/json; charset=utf-8', 'Access-Control-Allow-Origin': '*' } });
+        // קישור קצר: פותח את Claude עם חלון "הוספת מחבר" ממולא
+        if (path === '/claude' || path === '/claude/') return Response.redirect(claudeAddLink(url.origin), 302);
         // OAuth לחיבור Claude
         if (path.startsWith('/.well-known/oauth-protected-resource')) return protectedResource(url.origin);
         if (path === '/.well-known/oauth-authorization-server' || path === '/.well-known/openid-configuration') return authServer(url.origin);
