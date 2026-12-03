@@ -1,0 +1,133 @@
+// ============================================================
+//  customers.js — ניהול לקוחות (מנהל) ואזור הלקוח
+//  GET    /admin/customers               POST /admin/customers
+//  PUT    /admin/customers/:id           DELETE /admin/customers/:id
+//  POST   /admin/customers/:id/welcome   { send }  — מייל פרטי כניסה (בלי send = תצוגה מקדימה)
+//  POST   /admin/customers/:id/test      { phone } / { request_id, code }
+//  GET    /me     PUT /me     POST /me/apikey     POST /me/test
+// ============================================================
+import { readJson, str, badRequest, notFound, conflict } from './http.js';
+import { requireAdmin } from './auth.js';
+import { utcNow } from './time.js';
+import { getConfig, fillTemplate } from './settings.js';
+import { validEmail, normalizeEmail, welcomeMail, sendMail, preview, mailReady } from './mail.js';
+import { sendCode, verifyCode, stats } from './otp.js';
+
+const newKey = () => 'otp_' + [...crypto.getRandomValues(new Uint8Array(20))].map(b => b.toString(16).padStart(2, '0')).join('');
+const FIELDS = 'id, name, email, password, yemot_token, api_key, active, notes, last_login_at, created_at';
+
+async function load(env, id) {
+    const c = await env.DB.prepare('SELECT * FROM otp_customers WHERE id = ? AND is_admin = 0').bind(id).first();
+    if (!c) throw notFound('הלקוח לא נמצא');
+    return c;
+}
+
+export async function listCustomers(env, ctx) {
+    requireAdmin(ctx);
+    const { results } = await env.DB.prepare(`SELECT ${FIELDS},
+        (SELECT COUNT(*) FROM otp_requests r WHERE r.customer_id = c.id AND r.created_at >= date('now','start of month')) month_calls,
+        (SELECT COUNT(*) FROM otp_requests r WHERE r.customer_id = c.id AND r.created_at >= date('now','start of month') AND r.status = 'verified') month_verified
+        FROM otp_customers c WHERE is_admin = 0 ORDER BY id DESC`).all();
+    return results;
+}
+
+function clean(body, partial) {
+    const out = {};
+    if (!partial || body.name !== undefined) {
+        out.name = str(body.name, 100);
+        if (!out.name) throw badRequest('חסר שם');
+    }
+    if (!partial || body.email !== undefined) {
+        out.email = normalizeEmail(body.email);
+        if (!validEmail(out.email)) throw badRequest('כתובת מייל לא תקינה');
+    }
+    if (body.password !== undefined) out.password = str(body.password, 100);
+    if (body.yemot_token !== undefined) out.yemot_token = str(body.yemot_token, 200);
+    if (body.notes !== undefined) out.notes = str(body.notes, 2000);
+    if (body.active !== undefined) out.active = body.active ? 1 : 0;
+    return out;
+}
+
+export async function createCustomer(request, env, ctx) {
+    requireAdmin(ctx);
+    const f = clean(await readJson(request), false);
+    if (await env.DB.prepare('SELECT 1 FROM otp_customers WHERE email = ?').bind(f.email).first()) throw conflict('כבר יש חשבון עם המייל הזה');
+    const r = await env.DB.prepare(`INSERT INTO otp_customers (name, email, password, yemot_token, api_key, active, notes, created_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?)`).bind(f.name, f.email, f.password || '', f.yemot_token || '', newKey(), f.active ?? 1, f.notes || '', utcNow()).run();
+    return env.DB.prepare(`SELECT ${FIELDS} FROM otp_customers WHERE id = ?`).bind(r.meta.last_row_id).first();
+}
+
+export async function updateCustomer(request, env, ctx, id) {
+    requireAdmin(ctx);
+    await load(env, id);
+    const body = await readJson(request);
+    const f = clean(body, true);
+    if (f.email && await env.DB.prepare('SELECT 1 FROM otp_customers WHERE email = ? AND id != ?').bind(f.email, id).first()) throw conflict('כבר יש חשבון עם המייל הזה');
+    if (body.new_api_key) f.api_key = newKey();
+    const keys = Object.keys(f);
+    if (keys.length) await env.DB.prepare(`UPDATE otp_customers SET ${keys.map(k => `${k} = ?`).join(', ')} WHERE id = ?`).bind(...keys.map(k => f[k]), id).run();
+    if (f.active === 0) await env.DB.prepare('DELETE FROM otp_sessions WHERE customer_id = ?').bind(id).run();
+    return env.DB.prepare(`SELECT ${FIELDS} FROM otp_customers WHERE id = ?`).bind(id).first();
+}
+
+export async function deleteCustomer(env, ctx, id) {
+    requireAdmin(ctx);
+    await load(env, id);
+    await env.DB.batch([
+        env.DB.prepare('DELETE FROM otp_requests WHERE customer_id = ?').bind(id),
+        env.DB.prepare('DELETE FROM otp_sessions WHERE customer_id = ?').bind(id),
+        env.DB.prepare('DELETE FROM otp_customers WHERE id = ?').bind(id)
+    ]);
+    return { deleted: true };
+}
+
+export async function welcomeEmail(request, env, ctx, id) {
+    requireAdmin(ctx);
+    const c = await load(env, id);
+    const body = await readJson(request);
+    const cfg = await getConfig(env);
+    const m = welcomeMail(cfg, { name: c.name, email: c.email, password: c.password }, fillTemplate);
+    if (!body.send) return { ...preview(m), from: cfg.mail_from || null, mail_ready: mailReady(cfg) };
+    return sendMail(cfg, m);
+}
+
+export async function testMail(request, env, ctx) {
+    requireAdmin(ctx);
+    const to = normalizeEmail((await readJson(request)).to);
+    if (!validEmail(to)) throw badRequest('יש להזין כתובת מייל לבדיקה');
+    const cfg = await getConfig(env);
+    const m = welcomeMail(cfg, { name: 'לקוח לדוגמה', email: to, password: 'sod1234' }, fillTemplate);
+    m.subject = `[בדיקה] ${m.subject}`;
+    return sendMail(cfg, m);
+}
+
+// שיחת בדיקה — לקוח לעצמו, או מנהל עבור לקוח
+async function test(request, env, c) {
+    const body = await readJson(request);
+    if (body.request_id) return verifyCode(env, c, body);
+    return sendCode(env, c, body.phone, 'test');
+}
+export const adminTest = async (request, env, ctx, id) => { requireAdmin(ctx); return test(request, env, await load(env, id)); };
+
+// ---------- אזור הלקוח ----------
+export async function me(env, ctx) {
+    const c = await env.DB.prepare(`SELECT ${FIELDS} FROM otp_customers WHERE id = ?`).bind(ctx.customer.id).first();
+    return { ...c, stats: await stats(env, c.id) };
+}
+export async function updateMe(request, env, ctx) {
+    const body = await readJson(request);
+    const f = {};
+    if (body.yemot_token !== undefined) f.yemot_token = str(body.yemot_token, 200);
+    if (body.password !== undefined) {
+        f.password = str(body.password, 100);
+        if (f.password.length < 4) throw badRequest('סיסמה קצרה מדי');
+    }
+    const keys = Object.keys(f);
+    if (keys.length) await env.DB.prepare(`UPDATE otp_customers SET ${keys.map(k => `${k} = ?`).join(', ')} WHERE id = ?`).bind(...keys.map(k => f[k]), ctx.customer.id).run();
+    return me(env, ctx);
+}
+export async function newApiKey(env, ctx) {
+    await env.DB.prepare('UPDATE otp_customers SET api_key = ? WHERE id = ?').bind(newKey(), ctx.customer.id).run();
+    return me(env, ctx);
+}
+export const meTest = (request, env, ctx) => test(request, env, ctx.customer);

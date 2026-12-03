@@ -1,5 +1,5 @@
 name = "otp"
-main = "src/index.js"
+main = "worker.js"
 compatibility_date = "2026-11-01"
 workers_dev = false
 
@@ -8,12 +8,23 @@ routes = [
   { pattern = "smti.uk/otp/*", zone_name = "smti.uk" }
 ]
 
+# קבצי האתר (client/) נכללים בוורקר כטקסט
+[[rules]]
+type = "Text"
+globs = ["**/*.html", "**/*.css", "**/client-*.js"]
+fallthrough = true
+
 [[d1_databases]]
 binding = "DB"
 database_name = "yemot-pay"
 database_id = "dd8bf73b-6dca-446d-a929-e467025ceac7"
-migrations_table = "otp_migrations"
 
-# Secrets (wrangler secret put):
-#   ADMIN_PASSWORD  - admin panel password
-#   ENC_KEY         - 32-byte base64 key used to encrypt customers' Yemot tokens
+# כניסה עם Google ושולח המיילים (ניתנים לשינוי גם בהגדרות באתר).
+# המפתח של Resend נשמר בהגדרות באתר (טבלת otp_settings).
+[vars]
+GOOGLE_CLIENT_ID = "89500817024-tbvsuu4dci6bqh173l65ua9lc65pe24p.apps.googleusercontent.com"
+MAIL_FROM = "אימות טלפוני <otp@smti.uk>"
+SITE_URL = "https://smti.uk/otp/"
+
+[observability]
+enabled = true

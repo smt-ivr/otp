@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>אימות טלפוני</title>
+    <link rel="icon" type="image/png" href="https://smt-tel-manager.netlify.app/smt.png">
+    <link rel="stylesheet" href="/otp/styles.css">
+    <link rel="stylesheet" href="/otp/login.css">
+    <link rel="stylesheet" href="/otp/mobile.css" media="(max-width: 768px)">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <!-- כניסה שמורה בזיכרון: מסך הכניסה לא מוצג בכלל (מונע הבהוב) -->
+    <script>
+        try { if (localStorage.getItem('otp_token') && localStorage.getItem('otp_user')) document.write('<style id="noFlickerStyle">#auth-overlay { display: none !important; }</style>'); } catch (e) {}
+    </script>
+</head>
+<body>
+    <!-- מסך כניסה — העיצוב ב-login.css, ההתנהגות ב-client-login.js -->
+    <div id="auth-overlay" class="lg-overlay">
+        <div class="lg-card" role="dialog" aria-labelledby="lgTitle">
+            <aside class="lg-brand">
+                <div class="lg-brand-top">
+                    <div class="lg-logo"><img src="https://smt-tel-manager.netlify.app/smt.png" alt="" draggable="false"></div>
+                    <div>
+                        <div class="lg-brand-name">אימות טלפוני</div>
+                        <div class="lg-brand-sub">אימות מספרי טלפון בשיחה ממספר רנדומלי</div>
+                    </div>
+                </div>
+                <ul class="lg-features">
+                    <li><i class="fas fa-phone-volume"></i><span>צינתוק ממספר רנדומלי דרך ימות המשיח</span></li>
+                    <li><i class="fas fa-key"></i><span>המשתמש מקיש את 4 הספרות האחרונות של המספר</span></li>
+                    <li><i class="fas fa-code"></i><span>API פשוט לחיבור לכל אתר או מערכת</span></li>
+                </ul>
+                <div class="lg-brand-foot">פותח ע"י שימי טרייטל</div>
+            </aside>
+
+            <section class="lg-form">
+                <div class="lg-mobile-logo"><img src="https://smt-tel-manager.netlify.app/smt.png" alt="" draggable="false"></div>
+                <h1 id="lgTitle">כניסה למערכת</h1>
+                <p id="authMessage" class="lg-status"><i class="fas fa-lock"></i>הזינו מייל וסיסמה, או המשיכו עם Google</p>
+
+                <form id="loginForm" autocomplete="on">
+                    <label class="lg-label" for="usernameInput">מייל</label>
+                    <div class="lg-field">
+                        <i class="fas fa-envelope lg-field-ico"></i>
+                        <input type="email" id="usernameInput" class="lg-input" autocomplete="username" spellcheck="false" dir="ltr">
+                    </div>
+                    <label class="lg-label" for="passwordInput">סיסמה</label>
+                    <div class="lg-field">
+                        <i class="fas fa-lock lg-field-ico"></i>
+                        <input type="password" id="passwordInput" class="lg-input" autocomplete="current-password" spellcheck="false" dir="ltr">
+                        <button type="button" class="lg-eye" id="lgEye" aria-label="הצגת סיסמה" tabindex="-1"><i class="fas fa-eye"></i></button>
+                    </div>
+                    <div class="lg-caps hidden" id="lgCaps"><i class="fas fa-arrow-alt-circle-up"></i> Caps Lock פעיל</div>
+                    <button id="loginBtn" class="lg-btn" type="submit"><span>כניסה</span><i class="fas fa-arrow-left"></i></button>
+                </form>
+
+                <div class="lg-or hidden" id="googleOr"><span>או</span></div>
+                <div id="googleSlot" class="google-slot hidden"></div>
+
+                <div id="loginError" class="lg-error hidden" role="alert"><i class="fas fa-exclamation-circle"></i> <span id="loginErrorText"></span></div>
+                <div class="lg-secure"><i class="fas fa-shield-alt"></i> החיבור מאובטח · כל ניסיון כניסה נרשם במערכת</div>
+            </section>
+        </div>
+    </div>
+
+    <div class="app-container hidden" id="mainContainer">
+        <aside class="sidebar">
+            <div class="site-title">
+                <h2>אימות טלפוני</h2>
+                <div class="site-sub" id="tenantName"></div>
+            </div>
+            <nav class="menu" id="menu"></nav>
+        </aside>
+
+        <main class="main-content">
+            <header class="topbar">
+                <h1 id="pageTitle"></h1>
+                <div id="topbar-info" class="topbar-info-container"></div>
+            </header>
+            <div class="content-area"><div id="view" class="view-section"></div></div>
+        </main>
+    </div>
+
+    <script type="module" src="/otp/client-app.js"></script>
+</body>
+</html>

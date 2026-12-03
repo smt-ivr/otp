@@ -1,36 +1,48 @@
-# OTP – שירות אימות טלפוני (ימות המשיח)
+# אימות טלפוני (OTP)
 
-אימות מספר טלפון בצינתוק ממספר רנדומלי (`RunTzintuk` עם `callerId=RAND`).
-המשתמש מקליד את 4 הספרות האחרונות של המספר שהתקשר אליו, והשרת משווה אותן ל-`verifyCode` שימות המשיח מחזירים.
+שירות אימות מספרי טלפון בצינתוק ממספר רנדומלי דרך ימות המשיח (`RunTzintuk` עם `callerId=RAND`).
+המשתמש מקיש את 4 הספרות האחרונות של המספר שהתקשר, והשרת משווה ל-`verifyCode` שימות המשיח מחזירים.
 
-- כתובת: https://smti.uk/otp
-- ממשק מנהל: https://smti.uk/otp/admin
-- אזור לקוח: https://smti.uk/otp/portal
-- תיעוד API: https://smti.uk/otp/docs
-
-## מבנה
-- `src/index.js` – ניתוב, התחברות, לוגיקת OTP, ממשקי API למנהל וללקוח
-- `src/yemot.js` – קריאות ל-API של ימות המשיח
-- `src/lib.js` – הצפנה (PBKDF2 לסיסמאות, AES-GCM לטוקני ימות), עזרים
-- `src/ui.js` – דפי HTML (מנהל, לקוח, כניסה, תיעוד)
-- `migrations/0001_init.sql` – טבלאות `otp_*` במסד `yemot-pay` (D1)
+- אתר: `https://smti.uk/otp/` — מנהל (כל הלקוחות) ואזור לקוח, באותו אתר לפי ההרשאה
+- Cloudflare Worker `otp` + D1 `yemot-pay` (טבלאות `otp_*`)
+- כניסה: מייל + סיסמה, או Google · מיילים: Resend מ-`otp@smti.uk`
 
 ## API ללקוחות
-```
-POST /otp/api/v1/send     {"phone":"0501234567"}          -> {request_id}
-POST /otp/api/v1/verify   {"request_id":"...","code":"1234"} -> {verified}
-GET  /otp/api/v1/status/{request_id}
-GET  /otp/api/v1/usage
-```
-כותרת: `Authorization: Bearer <API_KEY>`
 
-## Secrets
-- `ADMIN_PASSWORD` – סיסמת ממשק המנהל
-- `ENC_KEY` – מפתח base64 של 32 בתים להצפנת טוקני ימות המשיח (אין להחליף – טוקנים קיימים לא ייפתחו)
+```
+POST /otp/api/send     {"phone":"0501234567"}               → {request_id}
+POST /otp/api/verify   {"request_id":"...","code":"1234"}   → {verified: true}
+Authorization: Bearer <API_KEY>   (או ?api_key=)
+```
+
+## מבנה
+
+```
+worker.js      נקודת כניסה: אתר + API
+http.js        תגובות JSON ושגיאות
+auth.js        כניסה (מייל + סיסמה / Google), טוקנים
+otp.js         שליחת שיחה ובדיקת קוד, יומן, סטטיסטיקה
+yemot.js       RunTzintuk מול ימות המשיח
+customers.js   ניהול לקוחות (מנהל) ואזור הלקוח
+settings.js    הגדרות (Resend, Google, נוסח מייל)
+mail.js        מיילים דרך Resend
+client/        האתר
+migrations/    טבלאות otp_*
+```
+
+## טבלאות
+
+```
+otp_customers   שם, מייל, סיסמה, טוקן ימות המשיח, מפתח API, is_admin, פעיל
+otp_requests    שיחות אימות: טלפון, קוד, מצב, ניסיונות
+otp_sessions    כניסות לאתר
+otp_login_log   ניסיונות כניסה
+otp_settings    הגדרות
+```
 
 ## פריסה
+
 ```bash
 npm install
-npx wrangler d1 execute yemot-pay --remote --file migrations/0001_init.sql
 npx wrangler deploy
 ```
