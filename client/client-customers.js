@@ -81,13 +81,14 @@ export const CustomersView = {
                     <button class="btn btn-primary" id="btnNew"><i class="fas fa-plus"></i> לקוח חדש</button></div>
             </div>
             <div class="card flush">${list.length ? `<div class="table-container"><table class="modern-table">
-                <thead><tr><th>לקוח</th><th>מייל</th><th>מצב</th><th>טוקן ימות</th><th>מפתח API</th><th>החודש</th><th>כניסה אחרונה</th><th></th></tr></thead>
+                <thead><tr><th>לקוח</th><th>מייל</th><th>מצב</th><th>טוקן ימות</th><th>מפתח API</th><th>Claude</th><th>החודש</th><th>כניסה אחרונה</th><th></th></tr></thead>
                 <tbody>${list.map(c => `<tr data-id="${c.id}" data-q="${esc((c.name + ' ' + c.email).toLowerCase())}">
                     <td><b style="color:var(--text-strong)">${esc(c.name)}</b>${c.notes ? `<div class="text-muted">${esc(c.notes)}</div>` : ''}</td>
                     <td><span class="ltr">${esc(c.email)}</span></td>
                     <td>${c.active ? '<span class="badge badge-success">פעיל</span>' : '<span class="badge badge-danger">מושבת</span>'}</td>
                     <td>${c.yemot_token ? '<span class="badge badge-success">מוגדר</span>' : '<span class="badge badge-warning">חסר</span>'}${c.token_by_admin ? ' <span class="badge badge-primary" title="מנוהל על ידי">מנהל</span>' : ''}</td>
                     <td><code class="ltr" style="font-size:.78rem">${esc(c.api_key.slice(0, 12))}…</code> <button class="icon-btn" data-copy title="העתקה"><i class="fas fa-copy"></i></button></td>
+                    <td>${c.claude_connected_at ? `<span class="badge badge-success" title="שימוש אחרון: ${esc(dt(c.claude_last_used_at))}">מחובר</span>` : '<span class="text-muted">—</span>'}</td>
                     <td class="num">${c.month_verified} / ${c.month_calls}</td>
                     <td class="num text-muted">${dt(c.last_login_at)}</td>
                     <td class="td-actions">

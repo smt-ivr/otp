@@ -96,6 +96,7 @@ export async function token(request, env) {
     if (!p.code_verifier || await s256(String(p.code_verifier)) !== row.code_challenge) return oauthErr('invalid_grant', 'PKCE נכשל');
     const c = await env.DB.prepare('SELECT api_key, active FROM otp_customers WHERE id = ?').bind(row.customer_id).first();
     if (!c || !c.active) return oauthErr('invalid_grant', 'החשבון מושבת');
+    await env.DB.prepare('UPDATE otp_customers SET claude_connected_at = ? WHERE id = ?').bind(utcNow(), row.customer_id).run();
     return jsonOut({ access_token: c.api_key, token_type: 'Bearer', scope: 'otp' });
 }
 

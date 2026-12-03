@@ -8,6 +8,7 @@ import { ApiError } from './http.js';
 import { sendCode, verifyCode, requestLog, stats } from './otp.js';
 import { me, updateMe, newApiKey } from './customers.js';
 import { docsMarkdown } from './docs.js';
+import { utcNow } from './time.js';
 import { resourceMetaUrl } from './oauth.js';
 
 const SERVER = { name: 'smti-otp', title: 'אימות טלפוני (ימות המשיח)', version: '1.0.0' };
@@ -102,6 +103,7 @@ export async function handleMcp(request, env, keyFromPath) {
             case 'tools/list': return rpc(m.id, { tools: TOOLS });
             case 'tools/call': {
                 const { name, arguments: args } = m.params || {};
+                await env.DB.prepare(`UPDATE otp_customers SET claude_last_used_at = ?1, claude_connected_at = COALESCE(claude_connected_at, ?1) WHERE id = ?2`).bind(utcNow(), c.id).run();
                 try {
                     const r = await callTool(env, c, origin, name, args || {});
                     return rpc(m.id, { content: [{ type: 'text', text: typeof r === 'string' ? r : JSON.stringify(r, null, 2) }] });

@@ -14,7 +14,7 @@ import { validEmail, normalizeEmail, welcomeMail, sendMail, preview, mailReady }
 import { sendCode, verifyCode, stats, LIMITS } from './otp.js';
 
 const newKey = () => 'otp_' + [...crypto.getRandomValues(new Uint8Array(20))].map(b => b.toString(16).padStart(2, '0')).join('');
-const FIELDS = 'id, name, email, password, yemot_token, api_key, active, notes, token_by_admin, code_ttl, max_attempts, cooldown, phone_daily, daily_limit, tzintuk_timeout, last_login_at, created_at';
+const FIELDS = 'id, name, email, password, yemot_token, api_key, active, notes, token_by_admin, code_ttl, max_attempts, cooldown, phone_daily, daily_limit, tzintuk_timeout, claude_connected_at, claude_last_used_at, last_login_at, created_at';
 
 async function load(env, id) {
     const c = await env.DB.prepare('SELECT * FROM otp_customers WHERE id = ? AND is_admin = 0').bind(id).first();
@@ -76,7 +76,7 @@ export async function updateCustomer(request, env, ctx, id) {
     const body = await readJson(request);
     const f = clean(body, true);
     if (f.email && await env.DB.prepare('SELECT 1 FROM otp_customers WHERE email = ? AND id != ?').bind(f.email, id).first()) throw conflict('כבר יש חשבון עם המייל הזה');
-    if (body.new_api_key) f.api_key = newKey();
+    if (body.new_api_key) { f.api_key = newKey(); f.claude_connected_at = null; f.claude_last_used_at = null; }
     const keys = Object.keys(f);
     if (keys.length) await env.DB.prepare(`UPDATE otp_customers SET ${keys.map(k => `${k} = ?`).join(', ')} WHERE id = ?`).bind(...keys.map(k => f[k]), id).run();
     if (f.active === 0) await env.DB.prepare('DELETE FROM otp_sessions WHERE customer_id = ?').bind(id).run();
@@ -145,7 +145,7 @@ export async function updateMe(request, env, ctx) {
     return me(env, ctx);
 }
 export async function newApiKey(env, ctx) {
-    await env.DB.prepare('UPDATE otp_customers SET api_key = ? WHERE id = ?').bind(newKey(), ctx.customer.id).run();
+    await env.DB.prepare('UPDATE otp_customers SET api_key = ?, claude_connected_at = NULL, claude_last_used_at = NULL WHERE id = ?').bind(newKey(), ctx.customer.id).run();
     return me(env, ctx);
 }
 export const meTest = (request, env, ctx) => test(request, env, ctx.customer);
